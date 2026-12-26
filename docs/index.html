@@ -160,6 +160,12 @@ audio{width:100%;margin-top:6px;border-radius:12px}
         <span class="val" id="vInt">128</span>
       </div>
       <div class="fxgrid" id="fxGrid"></div>
+      <div class="row hide" id="t3TextBox" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--c3)">
+        <span style="font-size:13px;color:var(--cd)" data-i="txtLbl">Текст:</span>
+        <input id="t3Text" type="text" maxlength="64" placeholder="С Новым Годом! / #HHMM" style="flex:1;min-width:150px">
+        <input id="t3TxtCol" type="color" value="#ffd83c" title="Цвет букв" style="width:36px;height:32px;padding:0;border:0;background:transparent;cursor:pointer">
+        <button class="btn ok sm" id="bT3TextSend" data-i="txtSend">Показать</button>
+      </div>
     </div>
 
     <div class="sec">
@@ -1879,7 +1885,7 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
   const I18N_EN = {
     back:'WLED',tMap:'3D Map',tDraw:'Draw',tScan:'Scanner',tMusic:'Music',tInfo:'Info',pwr:'Power',ctrl:'WLED Host:',
     connect:'Connect',spin:'Auto-spin',mapHint:'Drag to rotate · tap a dot to flash that physical LED on the tree',
-    fxTitle:'Built-in 3D Effects',bri:'Brightness',spd:'Speed',int:'Intensity',mapFileTitle:'3D Map & Playlist',
+    fxTitle:'Built-in 3D Effects',bri:'Brightness',spd:'Speed',int:'Intensity',txtLbl:'Text:',txtSend:'Show',mapFileTitle:'3D Map & Playlist',
     impMap:'Upload map.json',expMap:'Download map.json',delMap:'Reset Map',makePl:'Create Holiday 3D Playlist',
     frontTitle:'Front Side & Mirror Check',
     frontHint:'Tap Auto from Photo — tree lights up in 3 colors (Red/Green/Blue), take 1 front photo to auto-detect both front angle & mirror! Or drag slider manually: GREEN left · WHITE center stripe · RED right.',
@@ -2035,7 +2041,26 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
       };
       g.appendChild(b);
     });
+    const isTxt = (activeFx === (treeModeFirst + 16)) || (activeFx === 122);
+    $('t3TextBox').classList.toggle('hide', !isTxt);
   }
+
+  async function sendTree3dText() {
+    const txt = ($('t3Text').value || '').trim();
+    const h = $('t3TxtCol').value || '#ffd83c';
+    const col = [parseInt(h.slice(1,3),16)||255, parseInt(h.slice(3,5),16)||216, parseInt(h.slice(5,7),16)||60];
+    const fxId = (activeFx === 122) ? 122 : (treeModeFirst + 16);
+    try {
+      activeFx = fxId;
+      await apiJson('/json/state', {on: true, seg: [{fx: fxId, n: txt, col: [col]}]});
+      $('bPwr').classList.add('on');
+      renderFxButtons();
+      toast(L('Текст отправлен на ёлку!','Text sent to tree!'));
+    } catch (e) { toast(e.message, true); }
+  }
+  $('bT3TextSend').onclick = sendTree3dText;
+  $('t3TxtCol').onchange = sendTree3dText;
+  $('t3Text').onkeydown = e => { if (e.key === 'Enter') sendTree3dText(); };
 
   $('bPwr').onclick = async () => {
     try {
@@ -2091,6 +2116,11 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
         activeFx = seg.fx;
         $('sSpd').value = seg.sx; $('vSpd').textContent = seg.sx;
         $('sInt').value = seg.ix; $('vInt').textContent = seg.ix;
+        if (document.activeElement !== $('t3Text')) $('t3Text').value = seg.n || '';
+        if (seg.col && seg.col[0]) {
+          const c0 = seg.col[0];
+          $('t3TxtCol').value = '#' + [c0[0], c0[1], c0[2]].map(x => (x || 0).toString(16).padStart(2, '0')).join('');
+        }
       }
       renderFxButtons();
       $('mapBadge').textContent = ti.hasMap

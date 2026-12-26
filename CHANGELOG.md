@@ -1,5 +1,10 @@
 # Changelog — WLED-Tree3D
 
+## v1.2.4 (2026-12-26)
+
+- **Inline Text Editor Right Inside `/tree` (`3D Карта`)**:
+  - Selecting **«3D Бегущая строка»** (`fx 236`) or **«Бегущая строка»** (`fx 122`) on `/tree` now opens an inline **Текст + цвет букв + кнопка «Показать»** bar directly under the 3D effects grid (supporting Cyrillic, Latin, `#HHMM`, `#DATE`) — no need to switch back to the main WLED UI to edit text.
+
 ## v1.2.3 (2026-12-26)
 
 - **Zero-Tuning Automatic Density & Geometry Adaptation Across ALL 25 3D Effects (`tree3d.h`, `tree3d_effects.h`)**:
