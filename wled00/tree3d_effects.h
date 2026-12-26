@@ -456,6 +456,161 @@ inline uint32_t pixel(Scene scene, uint16_t idx, float x, float y, float z, bool
       return rgb(r, g, b);
     }
 
+    case Baubles: {
+      // Sparse-LED friendly: lush breathing pine green body + 8 large glowing 3D ornaments + golden top star.
+      const float breath = 0.5f + 0.5f * WLED_FX_SIN(seconds * 0.9f + y * 2.6f);
+      float r = 4.0f + 3.0f * breath;
+      float g = 34.0f + 16.0f * breath;
+      float b = 10.0f + 4.0f * breath;
+      static const uint32_t bCols[8] = {
+        0xff1e2d, 0xffc820, 0x1e88ff, 0xff3ab8, 0xff7014, 0x20e4ff, 0xfff0b8, 0xc838ff
+      };
+      const float bw = 0.15f + 0.06f * inten;
+      for (int k = 0; k < 8; ++k) {
+        const float by = 0.13f + 0.088f * float(k);
+        const float br = 0.29f * (1.0f - 0.76f * by);
+        const float ang = float(k) * 2.39996f + seconds * 0.12f;
+        const float bx = br * WLED_FX_SIN(ang);
+        const float bz = br * WLED_FX_COS(ang);
+        const float d2 = (x - bx) * (x - bx) + (y - by) * (y - by) + (z - bz) * (z - bz);
+        const float glow = gaussian(d2, bw) * (0.76f + 0.24f * WLED_FX_SIN(seconds * 2.2f + float(k) * 1.7f));
+        screenAdd(bCols[k], glow, r, g, b);
+      }
+      // Golden radiant star at the tip of the tree
+      const float starD2 = x * x + (y - 0.95f) * (y - 0.95f) + z * z;
+      const float starPulse = 0.80f + 0.20f * WLED_FX_SIN(seconds * 3.1f);
+      screenAdd(0xffd240, gaussian(starD2, 0.16f + 0.04f * inten) * starPulse, r, g, b);
+      screenAdd(C_WHITE, gaussian(starD2, 0.09f) * starPulse, r, g, b);
+      return rgb(r, g, b);
+    }
+
+    case SnowDrift: {
+      // Swirling 3D snowflakes + rising luminous snowdrift from base to tip, then golden shimmer shake-off.
+      const float cyc = wrap01(seconds * 0.062f);
+      const bool shaking = cyc >= 0.80f;
+      const float melt = shaking ? ((cyc - 0.80f) / 0.20f) : 0.0f;
+      const float driftBase = shaking ? (0.94f * (1.0f - smoothstep01(melt))) : (0.03f + 0.91f * (cyc / 0.80f));
+      const float driftSurf = driftBase + 0.045f * WLED_FX_SIN(az * 2.0f + 0.7f);
+      float r = 5.0f, g = 22.0f, b = 48.0f;
+      if (y <= driftSurf) {
+        const float depth = smoothstep01((driftSurf - y) / 0.14f);
+        const float glint = 0.82f + 0.18f * WLED_FX_SIN(seconds * 3.4f + float(idx) * 1.3f);
+        screenAdd(0xa0dcff, (0.55f + 0.35f * depth) * glint, r, g, b);
+        screenAdd(C_WHITE, 0.65f * (1.0f - 0.35f * depth) * glint, r, g, b);
+      }
+      // Large swirling snowflakes sized generously for sparse 10cm LED spacing
+      const float fw = 0.14f + 0.05f * inten;
+      for (int k = 0; k < 8; ++k) {
+        const float fy = wrap01(1.0f - seconds * (0.19f + 0.025f * float(k % 3)) + float(k) * 0.137f);
+        if (fy < driftSurf - 0.06f) continue;
+        const float fr = 0.28f * (1.0f - 0.74f * fy);
+        const float fang = float(k) * 2.1f + seconds * (0.55f + 0.12f * float(k % 2)) + fy * 2.2f;
+        const float fx = fr * WLED_FX_SIN(fang);
+        const float fz = fr * WLED_FX_COS(fang);
+        const float d2 = (x - fx) * (x - fx) + (y - fy) * (y - fy) + (z - fz) * (z - fz);
+        screenAdd(0xe8f6ff, gaussian(d2, fw), r, g, b);
+      }
+      if (shaking) {
+        const float waveY = 1.05f - melt * 1.15f;
+        const float goldBand = gaussian((y - waveY) * (y - waveY), 0.16f);
+        screenAdd(0xffd050, goldBand * 0.95f, r, g, b);
+      }
+      return rgb(r, g, b);
+    }
+
+    case FrostThaw: {
+      // Bold volumetric freeze/thaw wave across entire cone (crystal clear even on 60-100 sparse LEDs).
+      const float ph = wrap01(seconds * 0.072f);
+      const float ripple = 0.065f * WLED_FX_SIN(az * 3.0f + y * 4.0f + seconds * 0.8f);
+      float frozen = 0.0f;
+      float edge = 0.0f;
+      bool freezing = true;
+      if (ph < 0.44f) {
+        const float front = -0.14f + (ph / 0.44f) * 1.28f + ripple;
+        frozen = smoothstep01((front - y) / 0.14f);
+        edge = gaussian((y - front) * (y - front), 0.12f + 0.04f * inten);
+        freezing = true;
+      } else if (ph < 0.56f) {
+        frozen = 1.0f;
+      } else if (ph < 0.94f) {
+        const float front = 1.14f - ((ph - 0.56f) / 0.38f) * 1.28f + ripple;
+        frozen = smoothstep01((front - y) / 0.14f);
+        edge = gaussian((y - front) * (y - front), 0.12f + 0.04f * inten);
+        freezing = false;
+      }
+      const float warmShim = 0.5f + 0.5f * WLED_FX_SIN(seconds * 2.0f + y * 5.0f + az);
+      const float iceShim = 0.5f + 0.5f * WLED_FX_SIN(seconds * 3.8f + float(idx) * 2.1f);
+      const uint32_t warmCol = mixRgb(0xd85808, 0xffe060, 0.45f + 0.55f * warmShim);
+      const uint32_t iceCol = mixRgb(0x1478ff, 0xa8f0ff, 0.35f + 0.65f * iceShim);
+      uint32_t base = mixRgb(warmCol, iceCol, frozen);
+      float r = float((base >> 16) & 255u), g = float((base >> 8) & 255u), b = float(base & 255u);
+      screenAdd(freezing ? 0xd8f8ff : 0xffe880, edge * 0.95f, r, g, b);
+      return rgb(r, g, b);
+    }
+
+    case Fireplace: {
+      // Cozy 3D volumetric flames rising around the tree + glowing floating embers.
+      const float turb = 0.5f
+        + 0.28f * WLED_FX_SIN(az * 2.0f + seconds * 3.1f - y * 6.0f)
+        + 0.22f * WLED_FX_COS(az * 3.0f - seconds * 4.3f + y * 5.0f);
+      const float flameH = 0.48f + 0.30f * inten + 0.16f * turb;
+      const float coreBoost = 1.0f - 0.35f * clamp01(radius / 0.34f);
+      const float heat = clamp01((flameH - y) / flameH) * coreBoost;
+      float r = 14.0f, g = 4.0f, b = 2.0f;
+      if (heat > 0.04f) {
+        uint32_t fc;
+        if (heat > 0.70f) fc = mixRgb(0xff8c10, 0xfff098, (heat - 0.70f) / 0.30f);
+        else if (heat > 0.35f) fc = mixRgb(0xc81c00, 0xff8c10, (heat - 0.35f) / 0.35f);
+        else fc = mixRgb(0x180402, 0xc81c00, heat / 0.35f);
+        r = float((fc >> 16) & 255u);
+        g = float((fc >> 8) & 255u);
+        b = float(fc & 255u);
+      }
+      // Rising glowing sparks (wide halo so sparse LEDs catch every spark)
+      for (int k = 0; k < 5; ++k) {
+        const float sy = wrap01(seconds * (0.28f + 0.06f * float(k % 3)) + float(k) * 0.21f);
+        const float sr = 0.24f * (1.0f - 0.72f * sy);
+        const float sang = float(k) * 1.9f + seconds * 0.9f + sy * 3.0f;
+        const float sx = sr * WLED_FX_SIN(sang);
+        const float sz = sr * WLED_FX_COS(sang);
+        const float d2 = (x - sx) * (x - sx) + (y - sy) * (y - sy) + (z - sz) * (z - sz);
+        screenAdd(0xffc438, gaussian(d2, 0.14f) * (1.0f - 0.35f * sy), r, g, b);
+      }
+      return rgb(r, g, b);
+    }
+
+    case WinterStorm: {
+      // Stormy midnight-blue tree with rolling thunderclouds + bold 3D lightning bolts (wide halo for sparse LEDs).
+      const float cloud = 0.5f + 0.5f * WLED_FX_SIN(az * 2.0f - seconds * 0.55f + y * 3.5f);
+      float r = 5.0f + 7.0f * cloud;
+      float g = 12.0f + 16.0f * cloud;
+      float b = 36.0f + 34.0f * cloud;
+      const float ph = seconds * 0.33f;
+      const uint32_t cyc = uint32_t(floorf(ph));
+      const float age = ph - float(cyc);
+      if (age < 0.34f) {
+        const uint32_t h = hash32(cyc * 131u + 29u);
+        const float boltAz = float(h & 255u) / 256.0f * TAU_F;
+        // Double-pulse realistic lightning flash envelope
+        const float p1 = gaussian((age - 0.045f) * (age - 0.045f), 0.036f);
+        const float p2 = 0.85f * gaussian((age - 0.155f) * (age - 0.155f), 0.048f);
+        const float glowEnv = 0.55f * fastExpNeg(age * 9.0f);
+        const float flash = p1 > p2 ? p1 : p2;
+        const float zigzag = 0.36f * WLED_FX_SIN(y * 10.5f + float(h & 31u));
+        const float br = 0.28f * (1.0f - 0.82f * y);
+        const float bx = br * WLED_FX_SIN(boltAz + zigzag);
+        const float bz = br * WLED_FX_COS(boltAz + zigzag);
+        const float d2 = (x - bx) * (x - bx) + (z - bz) * (z - bz);
+        const float boltW = 0.18f + 0.07f * inten;
+        const float core = gaussian(d2, boltW * 0.65f);
+        const float halo = gaussian(d2, boltW * 1.45f);
+        screenAdd(0x5090ff, halo * (flash * 0.85f + glowEnv), r, g, b);
+        screenAdd(0xd8ecff, core * flash, r, g, b);
+        screenAdd(C_WHITE, core * p1, r, g, b);
+      }
+      return rgb(r, g, b);
+    }
+
     default:
       return C_NAVY;
   }

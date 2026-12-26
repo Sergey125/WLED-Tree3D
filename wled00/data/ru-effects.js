@@ -101,6 +101,11 @@ Lissajous|Фигуры Лиссажу
 3D Fireworks|3D Фейерверк
 3D Resonance|3D Резонанс
 3D Map Test|3D Тест карты
+3D Baubles|3D Ёлочные шары
+3D Snow Drift|3D Сугроб и вьюга
+3D Frost & Thaw|3D Замерзание
+3D Cozy Fireplace|3D Камин
+3D Winter Storm|3D Зимняя молния
 Loading|Загрузка
 Matripix|Матричные пиксели
 Matrix|Матрица

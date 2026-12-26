@@ -8,11 +8,13 @@
 #include "html_other.h"
 #include "js_iro.h"
 #include "js_omggif.h"
-#ifdef WLED_ENABLE_PIXART
-  #include "html_pixart.h"
-#endif
-#ifdef WLED_ENABLE_PXMAGIC
-  #include "html_pxmagic.h"
+#ifndef WLED_DISABLE_2D
+  #ifdef WLED_ENABLE_PIXART
+    #include "html_pixart.h"
+  #endif
+  #ifdef WLED_ENABLE_PXMAGIC
+    #include "html_pxmagic.h"
+  #endif
 #endif
 #ifndef WLED_DISABLE_PIXELFORGE
   #include "html_pixelforge.h"
@@ -642,6 +644,7 @@ void initServer()
     handleStaticContent(request, FPSTR(_pxmagic_htm), 200, FPSTR(CONTENT_TYPE_HTML), PAGE_pxmagic, PAGE_pxmagic_length);
   });
   #endif
+#endif
 
   #ifndef WLED_DISABLE_PIXELFORGE
   static const char _pixelforge_htm[] PROGMEM = "/pixelforge.htm";
@@ -657,7 +660,6 @@ void initServer()
     );
   });
   #endif
-#endif
 
   static const char _cpal_htm[] PROGMEM = "/cpal.htm";
   server.on(_cpal_htm, HTTP_GET, [](AsyncWebServerRequest *request) {

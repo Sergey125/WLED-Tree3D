@@ -7,7 +7,15 @@
  */
 
 // version code in format yymmddb (b = daily build)
-#define VERSION 2612261
+#define VERSION 2612263
+
+// WLED-Tree3D is a dedicated 3D Christmas Tree firmware:
+// strip flat 2D matrix effects/UI (keeping 3D Scrolling Text, 3D GIF Image, and PixelForge) to save Flash & RAM.
+#ifndef WLED_DISABLE_2D
+  #define WLED_DISABLE_2D
+#endif
+#undef WLED_ENABLE_PIXART
+#undef WLED_ENABLE_PXMAGIC
 
 //uncomment this if you have a "my_config.h" file you'd like to use
 //#define WLED_USE_MY_CONFIG

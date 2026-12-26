@@ -103,7 +103,7 @@ static void testBinaryCodec() {
 }
 
 static void testAllEffects() {
-  static_assert(Tree3DEffects::Count == 20, "Expected 20 Tree3D effects");
+  static_assert(Tree3DEffects::Count == 25, "Expected 25 Tree3D effects");
 
   Tree3D::MapStore emptyMap;
   Tree3D::MapStore customMap;

@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#222222">
+<title>WLED-Tree3D — Онлайн-прошивальщик (Web Flasher)</title>
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<style>
+:root{--c1:#111;--c2:#222;--c3:#333;--c4:#444;--cd:#ddd;--cf:#fff;--cl:#48a;--cg:#2a6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--c1);color:var(--cf);font-family:Helvetica,Verdana,sans-serif;font-size:15px;line-height:1.5;text-align:center;padding:18px 12px 40px}
+a,a:visited{color:#4af;text-decoration:none}
+.wrap{max-width:640px;margin:0 auto}
+.card{background:var(--c2);border-radius:20px;padding:18px 16px;margin:12px auto;text-align:left;border:1px solid var(--c3)}
+h1{margin:6px 0 4px;font-size:24px;text-align:center}
+.sub{color:#aaa;font-size:14px;text-align:center;margin:0 0 14px}
+h2{margin:0 0 10px;font-size:17px}
+label{display:block;font-size:13px;color:var(--cd);margin:10px 0 5px}
+select{width:100%;background:var(--c3);color:var(--cf);border:2px solid var(--c4);border-radius:14px;padding:10px 12px;font-size:15px;outline:none}
+select:focus{border-color:var(--cl)}
+.center{text-align:center;margin:16px 0 6px}
+.btn,a.btn,a.btn:visited{background:var(--c3);color:var(--cf);border:2px solid var(--c4);border-radius:24px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:15px;padding:10px 20px;cursor:pointer;text-decoration:none;margin:4px}
+.btn.ok{background:#264;border-color:#264;font-weight:600;padding:12px 26px;font-size:16px}
+.btn.ok:hover{background:#2d7a52;border-color:#2d7a52}
+.pill{display:inline-block;background:var(--c1);border:1px solid var(--c4);border-radius:12px;padding:3px 10px;font-size:13px;color:#9df}
+.note{font-size:13px;color:#aaa;margin:8px 0 0}
+.warn{background:#321;border:1px solid #852;border-radius:14px;padding:10px 12px;font-size:13px;color:#ffd8a8;margin:12px 0}
+ol{margin:6px 0;padding-left:20px;font-size:14px;color:var(--cd)}
+ol li{margin:4px 0}
+esp-web-install-button[install-unsupported] .btn.ok{opacity:.5;cursor:not-allowed}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>WLED-Tree3D — Онлайн-прошивальщик</h1>
+  <p class="sub">Прошивка чистой или существующей платы ESP32 / ESP8266 по USB прямо из браузера (Chrome / Edge / Opera)</p>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
+      <h2 style="margin:0">1. Выберите плату и версию</h2>
+      <span class="pill" id="verBadge">Загрузка версии…</span>
+    </div>
+
+    <label for="boardSel">Ваша плата (контроллер):</label>
+    <select id="boardSel">
+      <option value="esp32c3_tree3d">ESP32-C3 Super Mini / Zero — облегчённая Tree3D (пин DATA по умолч. GPIO 10)</option>
+      <option value="esp32c3">ESP32-C3 — полная сборка (4 МБ)</option>
+      <option value="esp8266_tree3d">ESP8266 4 МБ (NodeMCU / Wemos D1 Mini) — облегчённая 160 МГц Tree3D</option>
+      <option value="esp8266">ESP8266 4 МБ (NodeMCU / Wemos D1 Mini) — полная сборка</option>
+      <option value="esp32">ESP32 (DevKit / WROOM / WROVER, 4 МБ)</option>
+      <option value="esp32s2">ESP32-S2 (Lolin S2 Mini, 4 МБ)</option>
+      <option value="esp32s3">ESP32-S3 (4 МБ QSPI)</option>
+    </select>
+
+    <div class="note" id="boardHint"></div>
+
+    <div class="center">
+      <esp-web-install-button id="instBtn">
+        <button slot="activate" class="btn ok">Установить WLED-Tree3D по USB</button>
+        <span slot="unsupported" class="warn" style="display:block">
+          Ваш браузер не поддерживает Web Serial API. Откройте эту страницу на ПК в <b>Google Chrome</b>, <b>Microsoft Edge</b> или <b>Opera</b>.
+        </span>
+        <span slot="not-allowed" class="warn" style="display:block">
+          Web Serial требует HTTPS (открыто локально или доступ заблокирован).
+        </span>
+      </esp-web-install-button>
+    </div>
+
+    <div class="warn">
+      <b>Важно для ESP32-C3 Super Mini / ESP32-S2 / ESP32-S3:</b> если плата не определяется или прошивка не стартует — зажмите кнопку <b>BOOT</b>, коротко нажмите <b>RST</b> (или подключите USB с зажатой <b>BOOT</b>) и отпустите <b>BOOT</b>, затем нажмите кнопку установки. Платы без Wi-Fi (например, <b>ESP32-H2</b>) не поддерживаются.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2. Что делать после прошивки</h2>
+    <ol>
+      <li>После завершения прошивки контроллер поднимет Wi-Fi точку доступа <b>WLED-AP</b> (пароль: <code>wled1234</code>).</li>
+      <li>Подключитесь к <b>WLED-AP</b>, откройте <code>http://4.3.2.1</code> и укажите логин/пароль вашего домашнего Wi-Fi.</li>
+      <li>Откройте WLED по новому IP, зайдите в <b>Настройки → Настройки LED</b> и укажите пин гирлянды и количество светодиодов.</li>
+      <li>Нажмите <b>Ёлка 3D</b> (<code>/tree</code>), чтобы запустить 25 3D-эффектов, отсканировать ёлку камерой без HTTPS или нарисовать свой GIF!</li>
+    </ol>
+    <div class="center" style="margin-top:12px">
+      <a class="btn" href="./">Открыть 3D-студию (HTTPS)</a>
+      <a class="btn" href="https://github.com/Sergey125/WLED-Tree3D" target="_blank" rel="noopener">GitHub и инструкция</a>
+      <a class="btn" href="https://github.com/Sergey125/WLED-Tree3D/releases/latest" target="_blank" rel="noopener">Скачать .bin вручную</a>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const REPO = 'Sergey125/WLED-Tree3D';
+  const FALLBACK_VER = '1.1.0';
+  const RAW_BASE = `https://raw.githubusercontent.com/${REPO}/ota-firmware/`;
+  const bootUrl = name => new URL('./boot/' + name, location.href).href;
+
+  const BOARDS = {
+    esp32c3_tree3d: {
+      chipFamily: 'ESP32-C3',
+      file: v => `WLED_${v}_ESP32-C3_tree3d.bin`,
+      parts: u => [
+        { path: bootUrl('esp32c3_bootloader.bin'), offset: 0x0 },
+        { path: bootUrl('partitions_4mb.bin'), offset: 0x8000 },
+        { path: bootUrl('boot_app0.bin'), offset: 0xE000 },
+        { path: u, offset: 0x10000 }
+      ],
+      hint: 'Рекомендуется для ESP32-C3 Super Mini / Zero. Включён mDNS (автообнаружение Home Assistant), LOLIN_WIFI_FIX, USB CDC, пин по умолчанию GPIO 10.'
+    },
+    esp32c3: {
+      chipFamily: 'ESP32-C3',
+      file: v => `WLED_${v}_ESP32-C3.bin`,
+      parts: u => [
+        { path: bootUrl('esp32c3_bootloader.bin'), offset: 0x0 },
+        { path: bootUrl('partitions_4mb.bin'), offset: 0x8000 },
+        { path: bootUrl('boot_app0.bin'), offset: 0xE000 },
+        { path: u, offset: 0x10000 }
+      ],
+      hint: 'Полная сборка ESP32-C3 со всеми протоколами (MQTT, Hue, Alexa, IR, mDNS).'
+    },
+    esp8266_tree3d: {
+      chipFamily: 'ESP8266',
+      file: v => `WLED_${v}_ESP8266_160_tree3d.bin`,
+      parts: u => [{ path: u, offset: 0x0 }],
+      hint: 'Рекомендуется для ESP8266 4 МБ (NodeMCU, Wemos D1 Mini): частота 160 МГц и максимальный запас RAM/Flash.'
+    },
+    esp8266: {
+      chipFamily: 'ESP8266',
+      file: v => `WLED_${v}_ESP8266.bin`,
+      parts: u => [{ path: u, offset: 0x0 }],
+      hint: 'Полная сборка ESP8266 4 МБ со всеми службами WLED.'
+    },
+    esp32: {
+      chipFamily: 'ESP32',
+      file: v => `WLED_${v}_ESP32.bin`,
+      parts: u => [
+        { path: bootUrl('esp32_bootloader.bin'), offset: 0x1000 },
+        { path: bootUrl('partitions_4mb.bin'), offset: 0x8000 },
+        { path: bootUrl('boot_app0.bin'), offset: 0xE000 },
+        { path: u, offset: 0x10000 }
+      ],
+      hint: 'Универсальная сборка для классических плат ESP32 (DevKit v1, WROOM-32, WROVER).'
+    },
+    esp32s2: {
+      chipFamily: 'ESP32-S2',
+      file: v => `WLED_${v}_ESP32-S2.bin`,
+      parts: u => [
+        { path: bootUrl('esp32s2_bootloader.bin'), offset: 0x1000 },
+        { path: bootUrl('partitions_4mb.bin'), offset: 0x8000 },
+        { path: bootUrl('boot_app0.bin'), offset: 0xE000 },
+        { path: u, offset: 0x10000 }
+      ],
+      hint: 'Сборка для плат ESP32-S2 (Lolin S2 Mini и аналоги, 4 МБ Flash).'
+    },
+    esp32s3: {
+      chipFamily: 'ESP32-S3',
+      file: v => `WLED_${v}_ESP32-S3_4M_qspi.bin`,
+      parts: u => [
+        { path: bootUrl('esp32s3_bootloader.bin'), offset: 0x0 },
+        { path: bootUrl('partitions_4mb.bin'), offset: 0x8000 },
+        { path: bootUrl('boot_app0.bin'), offset: 0xE000 },
+        { path: u, offset: 0x10000 }
+      ],
+      hint: 'Сборка для плат ESP32-S3 с 4 МБ QSPI Flash (для 8/16 МБ OPI см. Releases).'
+    }
+  };
+
+  let latestVer = FALLBACK_VER;
+  let lastBlobUrl = null;
+  const sel = document.getElementById('boardSel');
+  const btn = document.getElementById('instBtn');
+  const hint = document.getElementById('boardHint');
+  const badge = document.getElementById('verBadge');
+
+  function updateManifest() {
+    const b = BOARDS[sel.value] || BOARDS.esp32c3_tree3d;
+    const fwUrl = RAW_BASE + b.file(latestVer);
+    hint.textContent = b.hint + ' Файл: ' + b.file(latestVer);
+    const manifest = {
+      name: 'WLED-Tree3D',
+      version: latestVer,
+      new_install_prompt_erase: true,
+      builds: [{ chipFamily: b.chipFamily, parts: b.parts(fwUrl) }]
+    };
+    if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
+    lastBlobUrl = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: 'application/json' }));
+    btn.manifest = lastBlobUrl;
+  }
+
+  sel.addEventListener('change', updateManifest);
+  updateManifest();
+
+  fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { cache: 'no-store' })
+    .then(r => r.ok ? r.json() : null)
+    .then(rel => {
+      if (rel && rel.tag_name) {
+        latestVer = rel.tag_name.replace(/^v/i, '');
+      }
+      badge.textContent = 'Актуальный релиз: v' + latestVer;
+      updateManifest();
+    })
+    .catch(() => {
+      badge.textContent = 'Версия: v' + latestVer;
+    });
+})();
+</script>
+</body>
+</html>

@@ -799,6 +799,8 @@ Change palette|Сменить палитру
 Settings saved.|Настройки сохранены.
 Settings saved|Настройки сохранены
 Rebooting...|Перезагрузка…
+Draw 3D|Рисовать 3D
+Draw on Tree 3D|Рисовать на ёлке
 `.trim().split('\n').map(line => line.split('|')));
   Object.assign(dict, window.wledEffectI18n || {});
   function getLang() {

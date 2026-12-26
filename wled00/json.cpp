@@ -36,11 +36,9 @@ namespace {
     bool     check1;
     bool     check2;
     bool     check3;
-    #ifndef WLED_DISABLE_2D
     uint16_t textAppearance;
     uint32_t textBgStart;
     uint32_t textBgEnd;
-    #endif
   } SegmentCopy;
 
   uint8_t differs(const Segment& b, const SegmentCopy& a) {
@@ -61,10 +59,8 @@ namespace {
     if (a.check1 != b.check1)       d |= SEG_DIFFERS_FX;
     if (a.check2 != b.check2)       d |= SEG_DIFFERS_FX;
     if (a.check3 != b.check3)       d |= SEG_DIFFERS_FX;
-    #ifndef WLED_DISABLE_2D
     if (a.textAppearance != b.textAppearance || a.textBgStart != b.textBgStart || a.textBgEnd != b.textBgEnd)
       d |= SEG_DIFFERS_FX;
-    #endif
     if (a.startY != b.startY)       d |= SEG_DIFFERS_BOUNDS;
     if (a.stopY != b.stopY)         d |= SEG_DIFFERS_BOUNDS;
 
@@ -122,11 +118,9 @@ static bool deserializeSegment(JsonObject elem, byte it, byte presetId = 0)
     seg.check1,
     seg.check2,
     seg.check3,
-    #ifndef WLED_DISABLE_2D
     seg.textAppearance,
     seg.textBgStart,
     seg.textBgEnd,
-    #endif
   };
 
   int start = elem["start"] | seg.start;
@@ -325,13 +319,11 @@ static bool deserializeSegment(JsonObject elem, byte it, byte presetId = 0)
   seg.check2 = getBoolVal(elem["o2"], seg.check2);
   seg.check3 = getBoolVal(elem["o3"], seg.check3);
 
-  #ifndef WLED_DISABLE_2D
-  if (seg.mode == FX_MODE_2DSCROLLTEXT) {
+  if (seg.mode == FX_MODE_2DSCROLLTEXT || seg.mode == (FX_MODE_TREE3D_FIRST + Tree3DEffects::Marquee)) {
     seg.textAppearance = (elem["tx"] | uint16_t(presetId ? 0 : seg.textAppearance)) & 0x3fff;
     seg.textBgStart = (elem[F("txa")] | (presetId ? 0x12356bUL : seg.textBgStart)) & 0xffffff;
     seg.textBgEnd = (elem[F("txc")] | (presetId ? 0x642eacUL : seg.textBgEnd)) & 0xffffff;
   }
-  #endif
 
   getVal(elem["bm"], seg.blendMode);
 
@@ -664,13 +656,11 @@ static void serializeSegment(JsonObject& root, const Segment& seg, byte id, bool
   root["si"]  = seg.soundSim;
   root["m12"] = seg.map1D2D;
   root["bm"]  = seg.blendMode;
-  #ifndef WLED_DISABLE_2D
-  if (seg.mode == FX_MODE_2DSCROLLTEXT) {
+  if (seg.mode == FX_MODE_2DSCROLLTEXT || seg.mode == (FX_MODE_TREE3D_FIRST + Tree3DEffects::Marquee)) {
     root["tx"] = seg.textAppearance;
     root[F("txa")] = seg.textBgStart;
     root[F("txc")] = seg.textBgEnd;
   }
-  #endif
 }
 
 void serializeState(JsonObject root, bool forPreset, bool includeBri, bool segmentBounds, bool selectedSegmentsOnly)
@@ -759,7 +749,7 @@ void serializeInfo(JsonObject root)
     matrix["h"] = Segment::maxHeight;
   }
   #endif
-  if (!strip.isMatrix && tree3dIsEnabled()) {
+  {
     JsonObject t3 = leds.createNestedObject(F("tree3d"));
     t3[F("mapped")] = tree3dMap.loaded;
     t3[F("first")] = FX_MODE_TREE3D_FIRST;

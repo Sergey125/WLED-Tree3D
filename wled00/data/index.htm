@@ -128,7 +128,7 @@
 			<button id="hexcnf" class="btn btn-xs" onclick="fromHex();"><i class="icons btn-icon">&#xe390;</i></button>
 		</div>
 
-		<div style="padding: 12px 0; display:flex; justify-content:center; gap:16px;" id="btns">
+		<div style="padding: 12px 0; display:flex; justify-content:center; gap:12px;" id="btns">
 			<div>
 				<button class="btn btn-xs" title="File editor" type="button" onclick="window.location.href=getURL('/edit')">
 				<i class="icons btn-icon">&#xe901;</i>
@@ -140,6 +140,12 @@
 				<i class="icons btn-icon">&#xe900;</i>
 				</button>
 				<div class="iconlabel">PixelForge</div>
+			</div>
+			<div>
+				<button class="btn btn-xs" title="Draw 3D" type="button" onclick="window.location.href=getURL('/tree#draw')">
+				<svg style="width:20px;height:20px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round" viewBox="0 0 24 24"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg>
+				</button>
+				<div class="iconlabel">Draw 3D</div>
 			</div>
 			<div>
 				<button class="btn btn-xs" title="Tree 3D" type="button" onclick="window.location.href=getURL('/tree')">
@@ -300,6 +306,7 @@
 			</div>
 			<div id="gifQuickBox" class="hide" style="margin:6px 0;">
 				<button class="btn btn-s" type="button" onclick="window.location.href=getURL('/pixelforge.htm')">Upload / Select GIF</button>
+				<button class="btn btn-s" type="button" onclick="window.location.href=getURL('/tree#draw')">Draw on Tree 3D</button>
 			</div>
 		</div>
 	</div>

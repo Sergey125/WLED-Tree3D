@@ -6384,251 +6384,6 @@ static const char _data_FX_MODE_2DBLOBS[] PROGMEM = "Blobs@!,# blobs,Blur,Trail;
 #endif // WLED_PS_DONT_REPLACE_2D_FX
 
 ////////////////////////////
-//     2D Scrolling text  //
-////////////////////////////
-static uint8_t selectTextFont(const char* text, int rows, bool useCustomFont, uint8_t legacyFont, uint8_t choice) {
-  if (useCustomFont) return legacyFont;
-  switch (choice) {
-    case 1: return FONT_CYRILLIC_SMALL;
-    case 2: return FONT_CYRILLIC_LARGE;
-    case 3: return FONT_CYRILLIC_NARROW;
-    case 4: return FONT_CYRILLIC_BOLD;
-  }
-  for (size_t pos = 0; text[pos];) {
-    uint8_t bytes;
-    const uint32_t cp = utf8_decode(text + pos, &bytes);
-    if (cp >= 0x0400 && cp <= 0x045F)
-      return (rows < 10 || legacyFont < 2) ? FONT_CYRILLIC_SMALL : FONT_CYRILLIC_LARGE;
-    pos += bytes ? bytes : 1;
-  }
-  return legacyFont;
-}
-
-bool tree3dIsEnabled();
-static void renderTree3DCylinderBuffer(const uint32_t* buf, int cols, int rows);
-
-void mode_2Dscrollingtext(void) {
-  const bool tree3d = (!strip.isMatrix || !SEGMENT.is2D()) && tree3dIsEnabled();
-  if (!tree3d && (!strip.isMatrix || !SEGMENT.is2D())) FX_FALLBACK_STATIC; // not a 2D or 3D Tree set-up
-  FontManager fontManager(&SEGMENT);
-  constexpr int TREE3D_TEXT_W = 32;
-  constexpr int TREE3D_TEXT_H = 10;
-  static uint32_t s_treeTextBuf[TREE3D_TEXT_W * TREE3D_TEXT_H];
-  const int cols = tree3d ? TREE3D_TEXT_W : SEG_W;
-  const int rows = tree3d ? TREE3D_TEXT_H : SEG_H;
-
-  // generate time/date if there are any # tokens or no segment name set
-  char text[WLED_MAX_SEGNAME_LEN+1] = {'\0'};
-  size_t result_pos = 0;
-  char sec[5];
-  int  AmPmHour = hour(localTime);
-  bool isitAM = true;
-  if (useAMPM) {
-    if (AmPmHour > 11) { AmPmHour -= 12; isitAM = false; }
-    if (AmPmHour == 0) { AmPmHour  = 12; }
-    sprintf_P(sec, PSTR(" %2s"), (isitAM ? "AM" : "PM"));
-  } else {
-    sprintf_P(sec, PSTR(":%02d"), second(localTime));
-  }
-
-  // prepare text string from segment name
-  size_t len = 0;
-  if (SEGMENT.name) len = strlen(SEGMENT.name); // note: SEGMENT.name is limited to WLED_MAX_SEGNAME_LEN
-  if (len == 0) {
-    // fallback if empty segment name: display date and time "#MON #DD #YYYY #TIME"
-    sprintf_P(text, PSTR("%s %d, %d %d:%02d%s"), monthShortStr(month(localTime)), day(localTime), year(localTime), AmPmHour, minute(localTime), sec);
-    fontManager.cacheNumbers(true); // cache all numbers when using clock to avoid frequent re-caching
-  } else {
-    size_t i = 0;
-    while (i < len) {
-      if (SEGMENT.name[i] == '#') {
-        char token[7]; // copy up to 6 chars + null terminator
-        bool zero = false; // a 0 suffix means display leading zeros
-        size_t j = 0;
-        while (j < 6 && i + j < len) {
-          token[j] = std::toupper(SEGMENT.name[i + j]);
-          if(token[j] == '0')
-            zero = true; // 0 suffix found. Note: there is an edge case where a '0' could be part of a trailing text and not the token, handling it is not worth the effort
-          j++;
-        }
-        token[j] = '\0';
-        int advance = 5; // number of chars to advance in 'text' after processing the token
-
-        // Process token
-        char temp[32];
-        if      (!strncmp_P(token,PSTR("#DATE"),5))  sprintf_P(temp, zero?PSTR("%02d.%02d.%04d"):PSTR("%d.%d.%d"),   day(localTime),   month(localTime),  year(localTime));
-        else if (!strncmp_P(token,PSTR("#DDMM"),5))  sprintf_P(temp, zero?PSTR("%02d.%02d")     :PSTR("%d.%d"),      day(localTime),   month(localTime));
-        else if (!strncmp_P(token,PSTR("#MMDD"),5))  sprintf_P(temp, zero?PSTR("%02d/%02d")     :PSTR("%d/%d"),      month(localTime), day(localTime));
-        else if (!strncmp_P(token,PSTR("#TIME"),5))  sprintf_P(temp, zero?PSTR("%02d:%02d%s")   :PSTR("%2d:%02d%s"), AmPmHour,         minute(localTime), sec);
-        else if (!strncmp_P(token,PSTR("#HHMM"),5))  sprintf_P(temp, zero?PSTR("%02d:%02d")     :PSTR("%d:%02d"),    AmPmHour,         minute(localTime));
-        else if (!strncmp_P(token,PSTR("#YYYY"),5))  sprintf_P(temp,          PSTR("%04d")                 ,         year(localTime));
-        else if (!strncmp_P(token,PSTR("#MONL"),5))  sprintf  (temp,          ("%s")                       ,         monthStr(month(localTime)));
-        else if (!strncmp_P(token,PSTR("#DDDD"),5))  sprintf  (temp,          ("%s")                       ,         dayStr(weekday(localTime)));
-        else if (!strncmp_P(token,PSTR("#YY"),3))  { sprintf  (temp,          ("%02d")                     ,         year(localTime)%100); advance = 3; }
-        else if (!strncmp_P(token,PSTR("#HH"),3))  { sprintf  (temp, zero?    ("%02d")          :    ("%d"),         AmPmHour); advance = 3; }
-        else if (!strncmp_P(token,PSTR("#MM"),3))  { sprintf  (temp, zero?    ("%02d")          :    ("%d"),         minute(localTime)); advance = 3; }
-        else if (!strncmp_P(token,PSTR("#SS"),3))  { sprintf  (temp, zero?    ("%02d")          :    ("%d"),         second(localTime)); advance = 3; }
-        else if (!strncmp_P(token,PSTR("#MON"),4)) { sprintf  (temp,          ("%s")                       ,         monthShortStr(month(localTime))); advance = 4; }
-        else if (!strncmp_P(token,PSTR("#MO"),3))  { sprintf  (temp, zero?    ("%02d")          :    ("%d"),         month(localTime)); advance = 3; }
-        else if (!strncmp_P(token,PSTR("#DAY"),4)) { sprintf  (temp,          ("%s")                       ,         dayShortStr(weekday(localTime))); advance = 4; }
-        else if (!strncmp_P(token,PSTR("#DD"),3))  { sprintf  (temp, zero?    ("%02d")          :    ("%d"),         day(localTime)); advance = 3; }
-        else { temp[0] = '#'; temp[1] = '\0'; zero = false; advance = 1; } // Unknown token, just copy the #
-
-        if(zero) advance++; // skip the '0' suffix
-        size_t temp_len = strlen(temp);
-        if (result_pos + temp_len < WLED_MAX_SEGNAME_LEN) {
-          strcpy(text + result_pos, temp);
-          result_pos += temp_len;
-        }
-        fontManager.cacheNumbers(true); // cache all numbers when using clocks to avoid frequent re-caching
-        i += advance;
-      }
-      else {
-        if (result_pos < WLED_MAX_SEGNAME_LEN) {
-          text[result_pos++] = SEGMENT.name[i++]; // no token, just copy char
-        } else
-          break; // buffer full
-      }
-    }
-  }
-
-  // Font selection
-  bool useCustomFont = SEGMENT.check2;
-  const TextAppearance appearance(SEGMENT.textAppearance);
-  const uint8_t fontNum = selectTextFont(text, rows, useCustomFont, map(SEGMENT.custom2, 0, 255, 0, 4), appearance.font());
-
-  // letters orientation: -2/+2 = upside down, -1 = 90° clockwise, 0 = normal, 1 = 90° counterclockwise
-  const int8_t rotate = map(SEGMENT.custom3, 0, 31, -2, 2);
-  const bool isRotated = (rotate == 1 || rotate == -1); // +/- 90° rotated, swap width and height for calculations
-
-  // Load the font
-  if (!fontManager.loadFont(fontNum, text, useCustomFont)) return; // note: FontManageraccess can lead to crashes if font loading fails due to low heap
-
-  // Get font dimensions
-  uint8_t fontHeight = fontManager.getFontHeight();
-  uint8_t fontWidth = fontManager.getFontWidth(); // for fonts with variable width, this is the max letter width
-  uint8_t letterSpacing = isRotated ? 1 : fontManager.getFontSpacing(); // when rotated use spacing of 1, otherwise use font defined spacing
-
-  // Calculate total text width
-  int totalTextWidth = 0;
-  int idx = 0;
-  const int numberOfChars = utf8_strlen(text);
-
-  for (int c = 0; c < numberOfChars; c++) {
-    uint8_t charLen;
-    uint32_t unicode = utf8_decode(&text[idx], &charLen);
-    idx += charLen;
-
-    if (isRotated) {
-      totalTextWidth += fontHeight + letterSpacing; // use height when rotated, spacing of 1
-    } else {
-      totalTextWidth += fontManager.getGlyphWidth(unicode) + letterSpacing;
-    }
-  }
-  totalTextWidth -= letterSpacing; // remove spacing after last character
-
-  // y-offset calculation
-  int yoffset = map(SEGMENT.intensity, 0, 255, -rows / 2, rows / 2);
-
-  if (totalTextWidth <= cols) {
-    // if text fits matrix width, scroll vertically
-    int speed = map(SEGMENT.speed, 0, 255, 5000, 1000);
-    int frac = strip.now % speed + 1;
-    if (SEGMENT.intensity == 255) {
-      yoffset = (2 * frac * rows)/speed - rows;
-    } else if (SEGMENT.intensity == 0) {
-      yoffset = rows - (2 * frac * rows)/speed;
-    }
-  }
-
-  // scroll step (AUX0 is current scrolling offset)
-  if (SEGENV.step < strip.now) {
-    if (totalTextWidth > cols) {
-      if (SEGMENT.check3) { // reverse direction
-        if (SEGENV.aux0 == 0) SEGENV.aux0 = totalTextWidth + cols - 1;
-        else --SEGENV.aux0;
-      } else {
-        ++SEGENV.aux0 %= totalTextWidth + cols;
-      }
-    } else {
-      SEGENV.aux0 = (cols + totalTextWidth) / 2; // text fits, position it at the center
-    }
-    ++SEGENV.aux1 &= 0xFF; // color shift
-    SEGENV.step = strip.now + map(SEGMENT.speed, 0, 255, 250, 50);
-  }
-
-  if (tree3d) {
-    const uint32_t a = SEGMENT.textBgStart, b = SEGMENT.textBgEnd;
-    if (appearance.legacy()) {
-      const uint32_t bg = SEGCOLOR(1);
-      for (int k = 0; k < cols * rows; ++k) s_treeTextBuf[k] = bg;
-    } else if (appearance.mode() == 1 || appearance.mode() == 6 || !appearance.strength()) {
-      const uint32_t bg = appearance.pixel(a, b, 0, 0, cols, rows, strip.now);
-      for (int k = 0; k < cols * rows; ++k) s_treeTextBuf[k] = bg;
-    } else {
-      for (int y = 0; y < rows; y++) {
-        const uint32_t line = appearance.mode() == 2 ? appearance.pixel(a, b, 0, y, cols, rows, strip.now) : 0;
-        for (int x = 0; x < cols; x++)
-          s_treeTextBuf[y * cols + x] = appearance.mode() == 2 ? line : appearance.pixel(a, b, x, y, cols, rows, strip.now);
-      }
-    }
-  } else if (appearance.legacy()) {
-    SEGMENT.fade_out(255 - (SEGMENT.custom1>>4));  // legacy background and trail
-  } else {
-    const uint32_t a = SEGMENT.textBgStart, b = SEGMENT.textBgEnd;
-    if (appearance.mode() == 1 || appearance.mode() == 6 || !appearance.strength()) {
-      SEGMENT.fill(appearance.pixel(a,b,0,0,cols,rows,strip.now));
-    } else for (int y=0; y<rows; y++) {
-      const uint32_t line = appearance.mode() == 2 ? appearance.pixel(a,b,0,y,cols,rows,strip.now) : 0;
-      for (int x=0; x<cols; x++)
-        SEGMENT.setPixelColorXY(x,y,appearance.mode() == 2 ? line : appearance.pixel(a,b,x,y,cols,rows,strip.now));
-    }
-  }
-  uint32_t col1 = SEGMENT.color_from_palette(SEGENV.aux1, false, PALETTE_SOLID_WRAP, 0);
-  uint32_t col2 = BLACK;
-
-  // if gradient is selected and palette is default (0) drawCharacter() uses gradient from SEGCOLOR(0) to SEGCOLOR(2)
-  // otherwise col2 == BLACK means use currently selected palette for gradient
-  // if gradient is not selected set both colors the same
-  if (SEGMENT.check1) { // use gradient
-    if (SEGMENT.palette == 0) { // use colors for gradient
-      col1 = SEGCOLOR(0);
-      col2 = SEGCOLOR(2);
-    }
-  } else col2 = col1; // force characters to use single color (from palette)
-
-  // Draw characters
-  idx = 0;
-  int currentXOffset = 0; // offset of current glyph from text start
-
-  for (int c = 0; c < numberOfChars; c++) {
-    uint8_t charLen;
-    uint32_t unicode = utf8_decode(&text[idx], &charLen);
-    idx += charLen;
-    int unrotatedWidth = fontManager.getGlyphWidth(unicode);
-    int glyphWidth  = isRotated ? fontHeight     : unrotatedWidth;  // use font height for width if 90° rotated
-    int glyphHeight = isRotated ? unrotatedWidth : fontHeight;      // use (variable) glyph-width for height if 90° rotated
-    int drawX = int(cols) - int(SEGENV.aux0) + currentXOffset;      // aux0 is (scrolling) offset, no offset position is right side boarder (cols)
-    if (drawX >= cols) break; // skip if character is off-screen on the right
-    int advance = glyphWidth + letterSpacing;
-
-    if (drawX + advance < 0) {
-      currentXOffset += advance;
-      continue; // Skip if off-screen on the left
-    }
-
-    int16_t drawY = yoffset + (rows - glyphHeight) / 2; // center glyph vertically
-
-    if (tree3d) fontManager.drawCharacterToBuffer(unicode, drawX, drawY, col1, col2, rotate, s_treeTextBuf, cols, rows);
-    else fontManager.drawCharacter(unicode, drawX, drawY, col1, col2, rotate);
-    currentXOffset += advance;
-  }
-  if (tree3d) renderTree3DCylinderBuffer(s_treeTextBuf, cols, rows);
-}
-static const char _data_FX_MODE_2DSCROLLTEXT[] PROGMEM = "Scrolling Text@!,Y Offset,Trail,Font size,Rotate,Gradient,Custom Font,Reverse;!,!,Gradient;!;12;ix=128,c1=0,rev=0,mi=0,rY=0,mY=0";
-
-
-////////////////////////////
 //     2D Drift Rose      //
 ////////////////////////////
 //// Drift Rose by stepko (c)2021 [https://editor.soulmatelights.com/gallery/1369-drift-rose-pattern], adapted by Blaz Kristan (AKA blazoncek) improved by @dedehai
@@ -11029,15 +10784,195 @@ static void renderTree3DCylinderBuffer(const uint32_t* buf, int cols, int rows) 
   }
 }
 
+static uint8_t selectTextFont(const char* text, int rows, bool useCustomFont, uint8_t legacyFont, uint8_t choice) {
+  if (useCustomFont) return legacyFont;
+  switch (choice) {
+    case 1: return FONT_CYRILLIC_SMALL;
+    case 2: return FONT_CYRILLIC_LARGE;
+    case 3: return FONT_CYRILLIC_NARROW;
+    case 4: return FONT_CYRILLIC_BOLD;
+  }
+  for (size_t pos = 0; text[pos];) {
+    uint8_t bytes;
+    const uint32_t cp = utf8_decode(text + pos, &bytes);
+    if (cp >= 0x0400 && cp <= 0x045F)
+      return (rows < 10 || legacyFont < 2) ? FONT_CYRILLIC_SMALL : FONT_CYRILLIC_LARGE;
+    pos += bytes ? bytes : 1;
+  }
+  return legacyFont;
+}
+
+void mode_2Dscrollingtext(void) {
+  FontManager fontManager(&SEGMENT);
+  constexpr int cols = 32;
+  constexpr int rows = 10;
+  static uint32_t s_treeTextBuf[cols * rows];
+
+  // generate time/date if there are any # tokens or no segment name set
+  char text[WLED_MAX_SEGNAME_LEN+1] = {'\0'};
+  size_t result_pos = 0;
+  char sec[5];
+  int  AmPmHour = hour(localTime);
+  bool isitAM = true;
+  if (useAMPM) {
+    if (AmPmHour > 11) { AmPmHour -= 12; isitAM = false; }
+    if (AmPmHour == 0) { AmPmHour  = 12; }
+    sprintf_P(sec, PSTR(" %2s"), (isitAM ? "AM" : "PM"));
+  } else {
+    sprintf_P(sec, PSTR(":%02d"), second(localTime));
+  }
+
+  size_t len = 0;
+  if (SEGMENT.name) len = strlen(SEGMENT.name);
+  if (len == 0) {
+    sprintf_P(text, PSTR("%s %d, %d %d:%02d%s"), monthShortStr(month(localTime)), day(localTime), year(localTime), AmPmHour, minute(localTime), sec);
+    fontManager.cacheNumbers(true);
+  } else {
+    size_t i = 0;
+    while (i < len) {
+      if (SEGMENT.name[i] == '#') {
+        char token[7];
+        bool zero = false;
+        size_t j = 0;
+        while (j < 6 && i + j < len) {
+          token[j] = std::toupper(SEGMENT.name[i + j]);
+          if (token[j] == '0') zero = true;
+          j++;
+        }
+        token[j] = '\0';
+        int advance = 5;
+        char temp[32];
+        if      (!strncmp_P(token,PSTR("#DATE"),5))  sprintf_P(temp, zero?PSTR("%02d.%02d.%04d"):PSTR("%d.%d.%d"),   day(localTime),   month(localTime),  year(localTime));
+        else if (!strncmp_P(token,PSTR("#DDMM"),5))  sprintf_P(temp, zero?PSTR("%02d.%02d")     :PSTR("%d.%d"),      day(localTime),   month(localTime));
+        else if (!strncmp_P(token,PSTR("#MMDD"),5))  sprintf_P(temp, zero?PSTR("%02d/%02d")     :PSTR("%d/%d"),      month(localTime), day(localTime));
+        else if (!strncmp_P(token,PSTR("#TIME"),5))  sprintf_P(temp, zero?PSTR("%02d:%02d%s")   :PSTR("%2d:%02d%s"), AmPmHour,         minute(localTime), sec);
+        else if (!strncmp_P(token,PSTR("#HHMM"),5))  sprintf_P(temp, zero?PSTR("%02d:%02d")     :PSTR("%d:%02d"),    AmPmHour,         minute(localTime));
+        else if (!strncmp_P(token,PSTR("#YYYY"),5))  sprintf_P(temp,          PSTR("%04d")                 ,         year(localTime));
+        else if (!strncmp_P(token,PSTR("#MONL"),5))  sprintf  (temp,          ("%s")                       ,         monthStr(month(localTime)));
+        else if (!strncmp_P(token,PSTR("#DDDD"),5))  sprintf  (temp,          ("%s")                       ,         dayStr(weekday(localTime)));
+        else if (!strncmp_P(token,PSTR("#YY"),3))  { sprintf  (temp,          ("%02d")                     ,         year(localTime)%100); advance = 3; }
+        else if (!strncmp_P(token,PSTR("#HH"),3))  { sprintf  (temp, zero?    ("%02d")          :    ("%d"),         AmPmHour); advance = 3; }
+        else if (!strncmp_P(token,PSTR("#MM"),3))  { sprintf  (temp, zero?    ("%02d")          :    ("%d"),         minute(localTime)); advance = 3; }
+        else if (!strncmp_P(token,PSTR("#SS"),3))  { sprintf  (temp, zero?    ("%02d")          :    ("%d"),         second(localTime)); advance = 3; }
+        else if (!strncmp_P(token,PSTR("#MON"),4)) { sprintf  (temp,          ("%s")                       ,         monthShortStr(month(localTime))); advance = 4; }
+        else if (!strncmp_P(token,PSTR("#MO"),3))  { sprintf  (temp, zero?    ("%02d")          :    ("%d"),         month(localTime)); advance = 3; }
+        else if (!strncmp_P(token,PSTR("#DAY"),4)) { sprintf  (temp,          ("%s")                       ,         dayShortStr(weekday(localTime))); advance = 4; }
+        else if (!strncmp_P(token,PSTR("#DD"),3))  { sprintf  (temp, zero?    ("%02d")          :    ("%d"),         day(localTime)); advance = 3; }
+        else { temp[0] = '#'; temp[1] = '\0'; zero = false; advance = 1; }
+
+        if (zero) advance++;
+        size_t temp_len = strlen(temp);
+        if (result_pos + temp_len < WLED_MAX_SEGNAME_LEN) {
+          strcpy(text + result_pos, temp);
+          result_pos += temp_len;
+        }
+        fontManager.cacheNumbers(true);
+        i += advance;
+      } else {
+        if (result_pos < WLED_MAX_SEGNAME_LEN) text[result_pos++] = SEGMENT.name[i++];
+        else break;
+      }
+    }
+  }
+
+  bool useCustomFont = SEGMENT.check2;
+  const TextAppearance appearance(SEGMENT.textAppearance);
+  const uint8_t fontNum = selectTextFont(text, rows, useCustomFont, map(SEGMENT.custom2, 0, 255, 0, 4), appearance.font());
+  const int8_t rotate = map(SEGMENT.custom3, 0, 31, -2, 2);
+  const bool isRotated = (rotate == 1 || rotate == -1);
+  if (!fontManager.loadFont(fontNum, text, useCustomFont)) return;
+
+  uint8_t fontHeight = fontManager.getFontHeight();
+  uint8_t letterSpacing = isRotated ? 1 : fontManager.getFontSpacing();
+  int totalTextWidth = 0;
+  int idx = 0;
+  const int numberOfChars = utf8_strlen(text);
+  for (int c = 0; c < numberOfChars; c++) {
+    uint8_t charLen;
+    uint32_t unicode = utf8_decode(&text[idx], &charLen);
+    idx += charLen;
+    totalTextWidth += (isRotated ? fontHeight : fontManager.getGlyphWidth(unicode)) + letterSpacing;
+  }
+  totalTextWidth -= letterSpacing;
+
+  int yoffset = map(SEGMENT.intensity, 0, 255, -rows / 2, rows / 2);
+  if (totalTextWidth <= cols) {
+    int speed = map(SEGMENT.speed, 0, 255, 5000, 1000);
+    int frac = strip.now % speed + 1;
+    if (SEGMENT.intensity == 255) yoffset = (2 * frac * rows) / speed - rows;
+    else if (SEGMENT.intensity == 0) yoffset = rows - (2 * frac * rows) / speed;
+  }
+
+  if (SEGENV.step < strip.now) {
+    if (totalTextWidth > cols) {
+      if (SEGMENT.check3) {
+        if (SEGENV.aux0 == 0) SEGENV.aux0 = totalTextWidth + cols - 1;
+        else --SEGENV.aux0;
+      } else {
+        ++SEGENV.aux0 %= totalTextWidth + cols;
+      }
+    } else {
+      SEGENV.aux0 = (cols + totalTextWidth) / 2;
+    }
+    ++SEGENV.aux1 &= 0xFF;
+    SEGENV.step = strip.now + map(SEGMENT.speed, 0, 255, 250, 50);
+  }
+
+  const uint32_t a = SEGMENT.textBgStart, b = SEGMENT.textBgEnd;
+  if (appearance.legacy()) {
+    const uint32_t bg = SEGCOLOR(1);
+    for (int k = 0; k < cols * rows; ++k) s_treeTextBuf[k] = bg;
+  } else if (appearance.mode() == 1 || appearance.mode() == 6 || !appearance.strength()) {
+    const uint32_t bg = appearance.pixel(a, b, 0, 0, cols, rows, strip.now);
+    for (int k = 0; k < cols * rows; ++k) s_treeTextBuf[k] = bg;
+  } else {
+    for (int y = 0; y < rows; y++) {
+      const uint32_t line = appearance.mode() == 2 ? appearance.pixel(a, b, 0, y, cols, rows, strip.now) : 0;
+      for (int x = 0; x < cols; x++)
+        s_treeTextBuf[y * cols + x] = appearance.mode() == 2 ? line : appearance.pixel(a, b, x, y, cols, rows, strip.now);
+    }
+  }
+
+  uint32_t col1 = SEGMENT.color_from_palette(SEGENV.aux1, false, PALETTE_SOLID_WRAP, 0);
+  uint32_t col2 = BLACK;
+  if (SEGMENT.check1) {
+    if (SEGMENT.palette == 0) {
+      col1 = SEGCOLOR(0);
+      col2 = SEGCOLOR(2);
+    }
+  } else col2 = col1;
+
+  idx = 0;
+  int currentXOffset = 0;
+  for (int c = 0; c < numberOfChars; c++) {
+    uint8_t charLen;
+    uint32_t unicode = utf8_decode(&text[idx], &charLen);
+    idx += charLen;
+    int unrotatedWidth = fontManager.getGlyphWidth(unicode);
+    int glyphWidth  = isRotated ? fontHeight     : unrotatedWidth;
+    int glyphHeight = isRotated ? unrotatedWidth : fontHeight;
+    int drawX = int(cols) - int(SEGENV.aux0) + currentXOffset;
+    if (drawX >= cols) break;
+    int advance = glyphWidth + letterSpacing;
+    if (drawX + advance < 0) {
+      currentXOffset += advance;
+      continue;
+    }
+    int16_t drawY = yoffset + (rows - glyphHeight) / 2;
+    fontManager.drawCharacterToBuffer(unicode, drawX, drawY, col1, col2, rotate, s_treeTextBuf, cols, rows);
+    currentXOffset += advance;
+  }
+  renderTree3DCylinderBuffer(s_treeTextBuf, cols, rows);
+}
+static const char _data_FX_MODE_2DSCROLLTEXT[] PROGMEM = "Scrolling Text@!,Y Offset,Trail,Font size,Rotate,Gradient,Custom Font,Reverse;!,!,Gradient;!;12;ix=128,c1=0,rev=0,mi=0,rY=0,mY=0";
+
 // Both sides of a transition have their own current segment and mode.
 static void modeTree3D() {
   const Tree3DEffects::Scene sc = Tree3DEffects::Scene(SEGMENT.mode - FX_MODE_TREE3D_FIRST);
-  #ifndef WLED_DISABLE_2D
   if (sc == Tree3DEffects::Marquee && SEGMENT.name && SEGMENT.name[0] != '\0') {
     mode_2Dscrollingtext();
     return;
   }
-  #endif
   const uint16_t len = SEGLEN;
   const uint16_t start = SEGMENT.start;
   const uint16_t total = strip.getLengthTotal();
@@ -11247,6 +11182,7 @@ void WS2812FX::setupEffectData() {
   addEffect(FX_MODE_SHIMMER, &mode_shimmer, _data_FX_MODE_SHIMMER);
 
 // AI: below section was generated by an AI
+addEffect(FX_MODE_2DSCROLLTEXT, &mode_2Dscrollingtext, _data_FX_MODE_2DSCROLLTEXT);
 #define TREE3D_MODE(key, label) addEffect(FX_MODE_TREE3D_FIRST + Tree3DEffects::key, &modeTree3D, tree3d##key);
 #include "tree3d_modes.inc"
 #undef TREE3D_MODE
@@ -11262,7 +11198,6 @@ void WS2812FX::setupEffectData() {
   addEffect(FX_MODE_2DBLOBS, &mode_2Dfloatingblobs, _data_FX_MODE_2DBLOBS);
   #endif
 
-  addEffect(FX_MODE_2DSCROLLTEXT, &mode_2Dscrollingtext, _data_FX_MODE_2DSCROLLTEXT);
   addEffect(FX_MODE_2DDRIFTROSE, &mode_2Ddriftrose, _data_FX_MODE_2DDRIFTROSE);
   addEffect(FX_MODE_2DDISTORTIONWAVES, &mode_2Ddistortionwaves, _data_FX_MODE_2DDISTORTIONWAVES);
   addEffect(FX_MODE_2DGEQ, &mode_2DGEQ, _data_FX_MODE_2DGEQ); // audio

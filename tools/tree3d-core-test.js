@@ -253,4 +253,42 @@ describe('Tree3D Core JS', () => {
     assert(Math.abs(sync.tStart - startAt) < 0.04, 'tStart off: ' + sync.tStart);
     assert(Math.abs(sync.tEnd - (startAt + expectedSpan)) < 0.04, 'tEnd off: ' + sync.tEnd);
   });
+
+  it('encodes valid single-frame and animated GIF89a verified by omggif GifReader', () => {
+    const omggifSrc = fs.readFileSync(path.join(__dirname, '..', 'wled00', 'data', 'pixelforge', 'omggif.js'), 'utf8');
+    const gctx = vm.createContext({ module: { exports: {} }, exports: {}, Uint8Array, Array, Math, Error });
+    vm.runInContext(omggifSrc, gctx);
+    const GifReader = gctx.GifReader || gctx.module.exports.GifReader;
+    assert(typeof GifReader === 'function', 'GifReader not loaded from omggif.js');
+
+    const W = 24, H = 16;
+    const f1 = new Uint8Array(W * H * 3);
+    const f2 = new Uint8Array(W * H * 3);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const o = (y * W + x) * 3;
+        if ((x + y) % 5 === 0) { f1[o] = 255; f1[o + 1] = 40; f1[o + 2] = 10; }
+        else if (x === y) { f1[o] = 20; f1[o + 1] = 220; f1[o + 2] = 80; }
+        if (y === 0 || y === H - 1) { f2[o] = 40; f2[o + 1] = 120; f2[o + 2] = 255; }
+        else if ((x * 3 + y) % 7 === 0) { f2[o] = 255; f2[o + 1] = 215; f2[o + 2] = 0; }
+      }
+    }
+    const gif = core.encodeTreeGif([f1, f2], W, H, 25);
+    assert(gif instanceof Uint8Array && gif.length > 64);
+    const rd = new GifReader(gif);
+    assert.strictEqual(rd.width, W);
+    assert.strictEqual(rd.height, H);
+    assert.strictEqual(rd.numFrames(), 2);
+
+    const out = new Uint8Array(W * H * 4);
+    [f1, f2].forEach((src, fi) => {
+      out.fill(0);
+      rd.decodeAndBlitFrameRGBA(fi, out);
+      for (let i = 0; i < W * H; i++) {
+        assert.strictEqual(out[i * 4], src[i * 3], `Frame ${fi} px ${i} R`);
+        assert.strictEqual(out[i * 4 + 1], src[i * 3 + 1], `Frame ${fi} px ${i} G`);
+        assert.strictEqual(out[i * 4 + 2], src[i * 3 + 2], `Frame ${fi} px ${i} B`);
+      }
+    });
+  });
 });

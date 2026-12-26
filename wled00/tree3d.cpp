@@ -10,8 +10,6 @@ Tree3D::MapStore tree3dMap;
 
 static const char s_tree3d_file[] PROGMEM = "/tree3d.bin";
 static const char s_tree3d_tmp[]  PROGMEM = "/tree3d.tmp";
-static const char s_tree3d_mode[] PROGMEM = "/tree3d.mode";
-static bool s_tree3dEnabled = true;
 
 struct Tree3DSeqState {
   bool active = false;
@@ -90,16 +88,11 @@ void tree3dLoop() {
 }
 
 bool tree3dIsEnabled() {
-  return s_tree3dEnabled;
+  return true;
 }
 
-void tree3dSetEnabled(bool enabled) {
-  s_tree3dEnabled = enabled;
-  File f = WLED_FS.open(FPSTR(s_tree3d_mode), "w");
-  if (f) {
-    f.write(enabled ? '1' : '0');
-    f.close();
-  }
+void tree3dSetEnabled(bool) {
+  // WLED-Tree3D is always in dedicated 3D Christmas Tree mode.
 }
 
 static inline bool tree3dPinLocked() {
@@ -107,15 +100,6 @@ static inline bool tree3dPinLocked() {
 }
 
 void tree3dInit() {
-  if (WLED_FS.exists(FPSTR(s_tree3d_mode))) {
-    File mf = WLED_FS.open(FPSTR(s_tree3d_mode), "r");
-    if (mf) {
-      int ch = mf.read();
-      if (ch == '0') s_tree3dEnabled = false;
-      else if (ch == '1') s_tree3dEnabled = true;
-      mf.close();
-    }
-  }
   if (!WLED_FS.exists(FPSTR(s_tree3d_file))) return;
   File f = WLED_FS.open(FPSTR(s_tree3d_file), "r");
   if (!f) return;
@@ -318,7 +302,7 @@ void tree3dRegisterRoutes(AsyncWebServer& server) {
            "\"views\":%u,\"treeHeightCm\":%u,\"medianErrorPx\":%.2f,\"maxLeds\":%u,"
            "\"stripCount\":%u,\"scanActive\":%s,\"seqActive\":%s,\"pinSet\":%s,\"pinRequired\":%s,"
            "\"treeModeFirst\":%u,\"treeModeCount\":%u}"),
-      s_tree3dEnabled ? "true" : "false",
+      tree3dIsEnabled() ? "true" : "false",
       tree3dMap.loaded ? "true" : "false",
       tree3dMap.loaded ? tree3dMap.header.count : total,
       tree3dMap.loaded ? tree3dMap.header.mappedCount : 0,

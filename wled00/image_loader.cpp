@@ -140,6 +140,7 @@ void updateScreenCallback(void) {
 
 // note: GifDecoder drawing is done top right to bottom left, line by line
 
+#ifndef WLED_DISABLE_2D
 // callbacks to draw a pixel at (x,y) without scaling: used if GIF size matches (virtual)segment size (faster) works for 1D and 2D segments
 void drawPixelCallbackNoScale(int16_t x, int16_t y, uint8_t red, uint8_t green, uint8_t blue) {
   activeSeg->setPixelColor(y * gifWidth + x, red, green, blue);
@@ -170,6 +171,7 @@ void drawPixelCallback2D(int16_t x, int16_t y, uint8_t red, uint8_t green, uint8
     }
   }
 }
+#endif
 
 #define IMAGE_ERROR_NONE 0
 #define IMAGE_ERROR_NO_NAME 1
@@ -217,7 +219,7 @@ byte renderImageToSegment(Segment &seg) {
     lastCoordinate = -1;
     decoder.setScreenClearCallback(screenClearCallback);
     decoder.setUpdateScreenCallback(updateScreenCallback);
-    decoder.setDrawPixelCallback(drawPixelCallbackNoScale); //  default: use "fast path" callback without scaling
+    decoder.setDrawPixelCallback(drawPixelCallbackTree3D); // default cylindrical 3D tree projection
     decoder.setFileSeekCallback(fileSeekCallback);
     decoder.setFilePositionCallback(filePositionCallback);
     decoder.setFileReadCallback(fileReadCallback);
@@ -253,26 +255,21 @@ byte renderImageToSegment(Segment &seg) {
       DEBUG_PRINTF_P(PSTR("Invalid GIF dimensions: %dx%d\n"), gifWidth, gifHeight);
       return IMAGE_ERROR_GIF_DECODE;
     }
+    #ifndef WLED_DISABLE_2D
     if (activeSeg->is2D()) {
       clearTree3DGifMap();
       perPixelX   = (activeSeg->vWidth()  + gifWidth -1) / gifWidth;
       perPixelY   = (activeSeg->vHeight() + gifHeight-1) / gifHeight;
       if (activeSeg->vWidth() != gifWidth || activeSeg->vHeight() != gifHeight) {
         decoder.setDrawPixelCallback(drawPixelCallback2D);        // use 2D callback with scaling
-        //DEBUG_PRINTLN(F("scaling image"));
+      } else {
+        decoder.setDrawPixelCallback(drawPixelCallbackNoScale);
       }
-    } else if (tree3dIsEnabled()) {
+    } else
+    #endif
+    {
       ensureTree3DGifMap(activeSeg, gifWidth, gifHeight);
       decoder.setDrawPixelCallback(drawPixelCallbackTree3D);      // cylindrical 3D tree projection
-    } else {
-      clearTree3DGifMap();
-      int totalImgPix = (int)gifWidth * gifHeight;
-      if (totalImgPix - activeSeg->vLength() == 1) totalImgPix--; // handle off-by-one: skip last pixel instead of first (gifs constructed from 1D input pad last pixel if length is odd)
-      perPixelX   = (activeSeg->vLength() + totalImgPix-1) / totalImgPix;
-      if (totalImgPix != activeSeg->vLength()) {
-        decoder.setDrawPixelCallback(drawPixelCallback1D);        // use 1D callback with scaling
-        //DEBUG_PRINTLN(F("scaling image"));
-      }
     }
   }
 

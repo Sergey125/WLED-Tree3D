@@ -1,5 +1,23 @@
 # Changelog — WLED-Tree3D
 
+## v1.1.0 (2026-12-26)
+
+- **Dedicated Pure 3D Christmas Tree firmware (no 1D/2D mode switching)**:
+  - Stripped flat 2D matrix engine (`WLED_DISABLE_2D`), ~55 flat-2D-only effects, and `/settings/2D` mode switcher — saving ~40+ KB of Flash across ESP32 and ESP8266 boards while keeping all 3D effects, classic 1D effects, custom Russian/English 3D text (`fx 122` & `fx 236`), 3D GIF playback (`fx 53`), Presets, Playlists, PIN security, and verified OTA auto-updates.
+  - Re-enabled `mDNS` on `esp32c3_tree3d` so Home Assistant auto-discovers WLED-Tree3D automatically.
+  - Enabled full font & background customization (`tx` / `txa` / `txc`) on both `Scrolling Text (122)` and `3D Marquee (236)`.
+- **Built-in «Draw 3D» editor (`/tree#draw`) + PixelForge (`/pixelforge.htm`)**:
+  - New `24×16` cylindrical 3D tree drawing canvas with physical LED position guides, brush (`1×1` / `2×2`), eraser, flood-fill, color swatches, live streaming directly to the physical 3D tree over WebSocket (`0x54`), multi-frame animation, and pure-JS GIF89a export directly to `/upload` + `fx 53 Image` (works in Presets & Playlists).
+  - Kept PixelForge (`/pixelforge.htm`) for uploading & converting custom `.gif`, `.png`, `.jpg` files onto the `24×16` 3D tree cylinder.
+- **5 brand-new spatial 3D Christmas Tree effects (`fx 240–244`, tuned for sparse 100-LED / 10 cm trees as well as dense trees)**:
+  - `240` **3D Baubles (`3D Ёлочные шары`)** — breathing pine green cone, 8 large luminous 3D ornaments, and golden tip star.
+  - `241` **3D Snow Drift (`3D Сугроб и вьюга`)** — swirling 3D snowflakes with rising luminous snowdrift and golden shake-off wave.
+  - `242` **3D Frost & Thaw (`3D Замерзание`)** — volumetric freezing wave bottom-to-top and warm golden thaw top-to-bottom.
+  - `243` **3D Cozy Fireplace (`3D Камин`)** — volumetric 3D hearth flames with hot core and rising ember sparks.
+  - `244` **3D Winter Storm (`3D Зимняя молния`)** — stormy night sky with jagged 3D double-flash lightning bolts.
+- **1-Click Online Web Flasher (`https://sergey125.github.io/WLED-Tree3D/flash.html`)**:
+  - Browser-based USB flashing via ESP Web Tools (Chrome/Edge/Opera) for blank or existing **ESP32-C3 Super Mini**, **ESP8266 4MB**, **ESP32**, **ESP32-S2**, and **ESP32-S3** boards — includes exact IDF 4.4.8 bootloaders and 4MB partition table and automatically pulls the latest release from `ota-firmware`.
+
 ## v1.0.1 (2026-12-26)
 
 - **Unified 3D Tree mode (`Ёлочка 3D`)** — all WLED features now work natively for the 3D tree without splitting into separate interfaces:
