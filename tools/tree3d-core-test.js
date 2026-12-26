@@ -495,5 +495,18 @@ describe('Tree3D Core JS', () => {
       return u >= 0.40 && u <= 0.60;
     }).length;
     assert(midColCount >= 18, 'Expected >=18 front-center LEDs filling center columns, got ' + midColCount);
+
+    // Verify human-readable map quality summary helper
+    const qNone = core.mapQualitySummary({ hasMap: false, stripCount: 97 }, null);
+    assert.strictEqual(qNone.level, 'none');
+    const qOk = core.mapQualitySummary({ hasMap: true, flatMode: true, count: 97, mapped: 85, interpolated: 12, medianErrorPx: 2.7 }, surfAligned);
+    assert.strictEqual(qOk.level, 'ok');
+    assert.strictEqual(qOk.missing, 0);
+    assert.strictEqual(qOk.flat, true);
+    const qWarn = core.mapQualitySummary({ hasMap: true, count: 100, mapped: 55, interpolated: 40, medianErrorPx: 4.1 }, null);
+    assert.strictEqual(qWarn.level, 'warn');
+    assert.strictEqual(qWarn.missing, 5);
+    const qBad = core.mapQualitySummary({ hasMap: true, count: 100, mapped: 25, interpolated: 25, medianErrorPx: 6.2 }, null);
+    assert.strictEqual(qBad.level, 'bad');
   });
 });

@@ -78,6 +78,13 @@ audio{width:100%;margin-top:6px;border-radius:12px}
 .swatches{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:6px 0}
 .sw{width:28px;height:28px;border-radius:50%;border:2px solid var(--c4);cursor:pointer;padding:0;flex-shrink:0}
 .sw.act{border-color:#fff;transform:scale(1.15)}
+.wizgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-top:6px}
+.wizbtn{background:var(--c1);border:1px solid var(--c4);border-radius:14px;padding:8px 10px;color:var(--cf);font:inherit;font-size:13px;cursor:pointer;text-align:left;display:flex;align-items:center;gap:6px;text-decoration:none}
+.wizbtn:hover{border-color:var(--cl)}
+.wizbtn.done{border-color:#2a6;color:#9f9;background:#13241a}
+.chip{background:var(--c1);border:1px solid var(--c4);border-radius:14px;color:var(--cd);font:inherit;font-size:12px;padding:4px 10px;cursor:pointer}
+.chip:hover{border-color:var(--cl);color:#fff}
+.pill.qok{border-color:#2a6;color:#9f9}.pill.qwarn{border-color:#a80;color:#fd8}.pill.qbad{border-color:#c32;color:#f99}
 @media(max-width:600px){.top{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;padding:4px 3px;overflow:hidden}.tb{min-width:0;width:100%;padding:5px 1px}.tb svg{width:20px;height:20px}.tb span{font-size:10px;max-width:100%;overflow:hidden;text-overflow:ellipsis}#view3d{height:300px}.fxgrid{grid-template-columns:repeat(2,1fr)}.sldwrap .lbl{width:82px}}
 </style>
 </head>
@@ -126,7 +133,20 @@ audio{width:100%;margin-top:6px;border-radius:12px}
 
   <!-- TAB 1: 3D MAP & NATIVE EFFECTS -->
   <section id="tab-map">
-    <div class="sec">
+    <div class="sec hide" id="setupWizard" style="text-align:left">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <h3 style="margin:0" data-i="wizTitle">Быстрый старт ёлки</h3>
+        <button class="btn sm" id="bHideWiz" style="margin:0;padding:2px 9px;min-height:24px" title="Скрыть">×</button>
+      </div>
+      <div class="wizgrid">
+        <a class="wizbtn" id="wStep1" href="/settings/leds"><span>○</span><span data-i="wiz1">1. Пин и число LED</span></a>
+        <button class="wizbtn" id="wStep2" type="button"><span>○</span><span data-i="wiz2">2. Скан камерой</span></button>
+        <button class="wizbtn" id="wStep3" type="button"><span>○</span><span data-i="wiz3">3. Лицо по 1 фото</span></button>
+        <button class="wizbtn" id="wStep4" type="button"><span>○</span><span data-i="wiz4">4. 3D-плейлист</span></button>
+      </div>
+    </div>
+
+    <div class="sec" id="sec3d">
       <div class="cvbox">
         <canvas id="view3d"></canvas>
         <div class="cvhud">
@@ -160,15 +180,25 @@ audio{width:100%;margin-top:6px;border-radius:12px}
         <span class="val" id="vInt">128</span>
       </div>
       <div class="fxgrid" id="fxGrid"></div>
-      <div class="row hide" id="t3TextBox" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--c3)">
-        <span style="font-size:13px;color:var(--cd)" data-i="txtLbl">Текст:</span>
-        <input id="t3Text" type="text" maxlength="64" placeholder="С Новым Годом! / #HHMM" style="flex:1;min-width:150px">
-        <input id="t3TxtCol" type="color" value="#ffd83c" title="Цвет букв" style="width:36px;height:32px;padding:0;border:0;background:transparent;cursor:pointer">
-        <button class="btn ok sm" id="bT3TextSend" data-i="txtSend">Показать</button>
+      <div class="hide" id="t3TextBox" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--c3)">
+        <div class="row">
+          <span style="font-size:13px;color:var(--cd)" data-i="txtLbl">Текст:</span>
+          <input id="t3Text" type="text" maxlength="64" placeholder="С Новым Годом! / #HHMM" style="flex:1;min-width:140px">
+          <input id="t3TxtCol" type="color" value="#ffd83c" title="Цвет букв" style="width:34px;height:32px;padding:0;border:0;background:transparent;cursor:pointer">
+          <input id="t3BgCol" type="color" value="#061228" title="Цвет фона" style="width:34px;height:32px;padding:0;border:0;background:transparent;cursor:pointer">
+          <button class="btn ok sm" id="bT3TextSend" data-i="txtSend">Показать</button>
+          <button class="btn sm" id="bT3TextPreset" data-i="savePreset">★ В пресет</button>
+        </div>
+        <div class="row" style="gap:5px">
+          <button class="chip" type="button" data-qtxt="С Новым Годом!" data-i="chNy">С Новым Годом!</button>
+          <button class="chip" type="button" data-qtxt="2027">2027</button>
+          <button class="chip" type="button" data-qtxt="#HHMM" data-i="chClk">🕒 Часы</button>
+          <button class="chip" type="button" data-qtxt="#DATE" data-i="chDate">📅 Дата</button>
+        </div>
       </div>
     </div>
 
-    <div class="sec">
+    <div class="sec" id="frontSec">
       <h3 data-i="frontTitle">Лицевая сторона и зеркальность</h3>
       <div class="note" data-i="frontHint">Нажмите «Авто по фото» — ёлка загорится 3 цветами (Красный/Зелёный/Синий), сделайте 1 фото спереди и программа сама определит и лицевую сторону, и зеркальность! Либо потяните ползунок вручную: <b>ЗЕЛЁНЫЙ слева · БЕЛАЯ полоса по центру · КРАСНЫЙ справа</b>.</div>
       <div class="row">
@@ -190,9 +220,10 @@ audio{width:100%;margin-top:6px;border-radius:12px}
     <div class="sec">
       <h3 data-i="mapFileTitle">Файл 3D-карты и плейлист</h3>
       <div class="row">
-        <label class="btn" style="cursor:pointer"><span data-i="impMap">Загрузить map.json</span><input id="fMap" type="file" accept=".json,application/json" class="hide"></label>
-        <button class="btn" id="bExpMap" data-i="expMap">Скачать map.json</button>
-        <button class="btn err" id="bDelMap" data-i="delMap">Сбросить карту</button>
+        <button class="btn sm" id="bShowMissing" data-i="showMiss">Показать пропущенные</button>
+        <label class="btn sm" style="cursor:pointer"><span data-i="impMap">Загрузить map.json</span><input id="fMap" type="file" accept=".json,application/json" class="hide"></label>
+        <button class="btn sm" id="bExpMap" data-i="expMap">Скачать map.json</button>
+        <button class="btn sm err" id="bDelMap" data-i="delMap">Сбросить карту</button>
       </div>
       <div class="row">
         <button class="btn ok" id="bMakePl" data-i="makePl">Создать новогодний 3D-плейлист</button>
@@ -209,12 +240,20 @@ audio{width:100%;margin-top:6px;border-radius:12px}
       <div class="note" data-i="drawHint">Верх — макушка, низ — основание, по горизонтали — круг вокруг ёлки. Точки показывают ваши диоды.</div>
       <canvas id="drawCv" class="drawcv" width="240" height="160"></canvas>
       <div class="swatches" id="drawSwatches"></div>
+      <div class="row" style="gap:5px">
+        <span style="font-size:12px;color:var(--c8)" data-i="tplLbl">Шаблоны:</span>
+        <button class="chip" type="button" data-tpl="star" data-i="tplStar">⭐ Звезда</button>
+        <button class="chip" type="button" data-tpl="heart" data-i="tplHeart">❤️ Сердце</button>
+        <button class="chip" type="button" data-tpl="snow" data-i="tplSnow">❄️ Снежинка</button>
+        <button class="chip" type="button" data-tpl="smile" data-i="tplSmile">😊 Смайл</button>
+      </div>
       <div class="row">
         <label class="fld"><span data-i="drawColor">Цвет:</span><input id="drawCol" type="color" value="#ff2828" style="width:38px;height:30px;padding:0;border:0;background:transparent"></label>
         <button class="btn sm act" id="bToolPen" data-i="toolPen">Кисть</button>
         <button class="btn sm" id="bToolBig" data-i="toolBig">Кисть 2×2</button>
         <button class="btn sm" id="bToolErase" data-i="toolErase">Ластик</button>
         <button class="btn sm" id="bToolFill" data-i="toolFill">Заливка</button>
+        <button class="btn sm" id="bDrawUndo" disabled data-i="toolUndo">↶ Отменить</button>
         <button class="btn sm err" id="bToolClear" data-i="toolClear">Очистить</button>
       </div>
       <div class="row">
@@ -228,6 +267,7 @@ audio{width:100%;margin-top:6px;border-radius:12px}
       </div>
       <div class="row">
         <label class="fld"><input id="drawLiveChk" type="checkbox" checked><span data-i="drawLive">Живой вывод на ёлку</span></label>
+        <label class="fld"><input id="drawPresetChk" type="checkbox" checked><span data-i="drawPreset">★ В пресет</span></label>
         <label class="fld"><span data-i="drawDelay">Кадр (мс):</span><input id="drawDelay" type="number" min="50" max="2000" value="250"></label>
       </div>
       <div class="row">
@@ -235,9 +275,16 @@ audio{width:100%;margin-top:6px;border-radius:12px}
         <button class="btn ok" id="bDrawSave" data-i="drawSave">Сохранить GIF на ёлку и включить</button>
       </div>
       <div class="row">
-        <a class="btn" id="lPfDraw" href="/pixelforge.htm" data-i="btnPf">Загрузить готовый GIF / фото (PixelForge)</a>
+        <a class="btn sm" id="lPfDraw" href="/pixelforge.htm" data-i="btnPf">Загрузить готовый GIF / фото (PixelForge)</a>
       </div>
       <div class="note" id="drawStatus" data-i="drawIdle">Рисуйте пальцем или мышью — готовый рисунок сохраняется как .gif и работает в пресетах и плейлистах.</div>
+    </div>
+    <div class="sec" id="gifListBox">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <h3 style="margin:0" data-i="savedGifs">Сохранённые GIF на ёлке</h3>
+        <button class="btn sm" id="bRefGifs" style="margin:0" data-i="refresh">Обновить</button>
+      </div>
+      <div class="vlist" id="gifList"><div class="note">—</div></div>
     </div>
   </section>
 
@@ -1574,6 +1621,25 @@ function alignFrontMatrix(map) {
   };
 }
 
+function mapQualitySummary(info, surf) {
+  const count = (info && (info.count || info.stripCount)) || 0;
+  if (!info || !info.hasMap || count < 1) {
+    return { level: 'none', ratio: 0, missing: 0, flat: false, labelRu: 'Конус по умолчанию', labelEn: 'Default cone' };
+  }
+  const mapped = info.mapped || 0, interp = info.interpolated || 0;
+  const missing = Math.max(0, count - mapped - interp);
+  const ratio = mapped / count;
+  const err = info.medianErrorPx || 0;
+  const flat = !!(info.flatMode || (surf && surf.flatMode));
+  let level = 'bad', labelRu = 'Нужен доскан', labelEn = 'Rescan suggested';
+  if (ratio >= 0.72 && err <= 3.8 && missing <= Math.max(4, count * 0.10)) {
+    level = 'ok'; labelRu = 'Отлично'; labelEn = 'Excellent';
+  } else if (ratio >= 0.45 && err <= 5.5) {
+    level = 'warn'; labelRu = 'Хорошо'; labelEn = 'Good';
+  }
+  return { level, ratio: Math.round(ratio * 100) / 100, missing, flat, labelRu, labelEn };
+}
+
 function compassSectorConfig(map) {
   const surf = analyzeMapSurface(map);
   if (surf.flatMode) {
@@ -1885,7 +1951,11 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
   const I18N_EN = {
     back:'WLED',tMap:'3D Map',tDraw:'Draw',tScan:'Scanner',tMusic:'Music',tInfo:'Info',pwr:'Power',ctrl:'WLED Host:',
     connect:'Connect',spin:'Auto-spin',mapHint:'Drag to rotate · tap a dot to flash that physical LED on the tree',
-    fxTitle:'Built-in 3D Effects',bri:'Brightness',spd:'Speed',int:'Intensity',txtLbl:'Text:',txtSend:'Show',mapFileTitle:'3D Map & Playlist',
+    fxTitle:'Built-in 3D Effects',bri:'Brightness',spd:'Speed',int:'Intensity',txtLbl:'Text:',txtSend:'Show',savePreset:'★ Save Preset',
+    wizTitle:'Quick Tree Setup',wiz1:'1. LED Pin & Count',wiz2:'2. Camera Scan',wiz3:'3. 1-Photo Front',wiz4:'4. 3D Playlist',
+    showMiss:'Highlight Missing LEDs',tplLbl:'Templates:',toolUndo:'↶ Undo',drawPreset:'★ Save Preset',savedGifs:'Saved GIFs on Tree',
+    chNy:'Happy New Year!',chClk:'🕒 Clock',chDate:'📅 Date',tplStar:'⭐ Star',tplHeart:'❤️ Heart',tplSnow:'❄️ Snowflake',tplSmile:'😊 Smile',
+    mapFileTitle:'3D Map & Playlist',
     impMap:'Upload map.json',expMap:'Download map.json',delMap:'Reset Map',makePl:'Create Holiday 3D Playlist',
     frontTitle:'Front Side & Mirror Check',
     frontHint:'Tap Auto from Photo — tree lights up in 3 colors (Red/Green/Blue), take 1 front photo to auto-detect both front angle & mirror! Or drag slider manually: GREEN left · WHITE center stripe · RED right.',
@@ -1975,6 +2045,7 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     $('lHome').href = prefix + '/';
     $('lPf').href = prefix + '/pixelforge.htm';
     $('lPfDraw').href = prefix + '/pixelforge.htm';
+    $('wStep1').href = prefix + '/settings/leds';
   }
   if (isRemote && !safeBack) {
     $('hostbar').classList.remove('hide');
@@ -1997,7 +2068,7 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('act', b.dataset.tab === name));
     ['map','draw','scan','music','info'].forEach(t => $('tab-' + t).classList.toggle('hide', t !== name));
     if (name === 'map') resize3D();
-    if (name === 'draw') { renderDrawCanvas(); if ($('drawLiveChk').checked) pushDrawToTree(); }
+    if (name === 'draw') { renderDrawCanvas(); loadGifList(); if ($('drawLiveChk').checked) pushDrawToTree(); }
   }
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => showTab(b.dataset.tab));
 
@@ -2045,22 +2116,68 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     $('t3TextBox').classList.toggle('hide', !isTxt);
   }
 
-  async function sendTree3dText() {
+  function hex2rgb(h, fallback) {
+    if (!h || h.length < 7) return fallback;
+    return [parseInt(h.slice(1,3),16)||0, parseInt(h.slice(3,5),16)||0, parseInt(h.slice(5,7),16)||0];
+  }
+  function utf8Trunc(str, maxBytes) {
+    let out = '', bytes = 0;
+    for (const ch of String(str || '')) {
+      const b = ch.codePointAt(0) <= 0x7F ? 1 : (ch.codePointAt(0) <= 0x7FF ? 2 : (ch.codePointAt(0) <= 0xFFFF ? 3 : 4));
+      if (bytes + b > maxBytes) break;
+      out += ch; bytes += b;
+    }
+    return out;
+  }
+  async function saveQuickPreset(name, stateObj) {
+    const safeName = utf8Trunc(name, 30) || 'Tree3D';
+    let presets = {};
+    try {
+      const r = await fetch(apiBase + '/presets.json', {cache: 'no-store'});
+      if (r.ok) presets = await r.json();
+    } catch (_) {}
+    let id = 0;
+    for (const [k, v] of Object.entries(presets)) {
+      const n = parseInt(k, 10);
+      if (n >= 1 && n <= 250 && v && v.n === safeName) { id = n; break; }
+    }
+    if (!id) {
+      for (let k = 1; k <= 250; k++) { if (!presets[String(k)] || !Object.keys(presets[String(k)]).length) { id = k; break; } }
+    }
+    if (!id) id = 20;
+    await apiJson('/json/state', {...stateObj, psave: id, n: safeName, ib: true, sb: false});
+    return id;
+  }
+  async function sendTree3dText(saveToPreset = false) {
     const txt = ($('t3Text').value || '').trim();
-    const h = $('t3TxtCol').value || '#ffd83c';
-    const col = [parseInt(h.slice(1,3),16)||255, parseInt(h.slice(3,5),16)||216, parseInt(h.slice(5,7),16)||60];
+    try { if (txt) localStorage.setItem('tree3d.lastText', txt); } catch (_) {}
+    const c1 = hex2rgb($('t3TxtCol').value, [255, 216, 60]);
+    const c2 = hex2rgb($('t3BgCol').value, [6, 18, 40]);
     const fxId = (activeFx === 122) ? 122 : (treeModeFirst + 16);
+    const st = {on: true, seg: [{id: 0, fx: fxId, n: txt, col: [c1, c2]}]};
     try {
       activeFx = fxId;
-      await apiJson('/json/state', {on: true, seg: [{fx: fxId, n: txt, col: [col]}]});
+      await apiJson('/json/state', st);
       $('bPwr').classList.add('on');
       renderFxButtons();
-      toast(L('Текст отправлен на ёлку!','Text sent to tree!'));
+      if (saveToPreset) {
+        const pName = '3D: ' + (txt || L('Текст','Text'));
+        const pid = await saveQuickPreset(pName, st);
+        toast(L('Текст сохранён в пресет #' + pid + ' во Flash!','Text saved to Preset #' + pid + ' in Flash!'));
+      } else {
+        toast(L('Текст отправлен на ёлку!','Text sent to tree!'));
+      }
     } catch (e) { toast(e.message, true); }
   }
-  $('bT3TextSend').onclick = sendTree3dText;
-  $('t3TxtCol').onchange = sendTree3dText;
-  $('t3Text').onkeydown = e => { if (e.key === 'Enter') sendTree3dText(); };
+  $('bT3TextSend').onclick = () => sendTree3dText(false);
+  $('bT3TextPreset').onclick = () => sendTree3dText(true);
+  $('t3TxtCol').onchange = () => sendTree3dText(false);
+  $('t3BgCol').onchange = () => sendTree3dText(false);
+  $('t3Text').onkeydown = e => { if (e.key === 'Enter') sendTree3dText(false); };
+  document.querySelectorAll('[data-qtxt]').forEach(b => b.onclick = () => {
+    $('t3Text').value = (b.dataset.i === 'chNy') ? L('С Новым Годом!','Happy New Year!') : b.dataset.qtxt;
+    sendTree3dText(false);
+  });
 
   $('bPwr').onclick = async () => {
     try {
@@ -2116,24 +2233,35 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
         activeFx = seg.fx;
         $('sSpd').value = seg.sx; $('vSpd').textContent = seg.sx;
         $('sInt').value = seg.ix; $('vInt').textContent = seg.ix;
-        if (document.activeElement !== $('t3Text')) $('t3Text').value = seg.n || '';
-        if (seg.col && seg.col[0]) {
-          const c0 = seg.col[0];
-          $('t3TxtCol').value = '#' + [c0[0], c0[1], c0[2]].map(x => (x || 0).toString(16).padStart(2, '0')).join('');
+        if (document.activeElement !== $('t3Text')) {
+          let lastT = '';
+          try { lastT = localStorage.getItem('tree3d.lastText') || ''; } catch (_) {}
+          $('t3Text').value = seg.n || lastT;
         }
+        const rgbHex = c => '#' + [c[0], c[1], c[2]].map(x => (x || 0).toString(16).padStart(2, '0')).join('');
+        if (seg.col && seg.col[0]) $('t3TxtCol').value = rgbHex(seg.col[0]);
+        if (seg.col && seg.col[1]) $('t3BgCol').value = rgbHex(seg.col[1]);
       }
       renderFxButtons();
-      $('mapBadge').textContent = ti.hasMap
-        ? (L('Калибровка: ','Calibrated: ') + ti.mapped + '+' + ti.interpolated + ' LED · ' + ti.medianErrorPx + ' px')
-        : (L('Конус по умолчанию: ','Default cone: ') + ti.stripCount + ' LED');
+      const surf = analyzeMapSurface(mp);
+      const qual = mapQualitySummary(ti, surf);
+      const wrapTxt = qual.flat ? L('Матрица','Front matrix') : L('Круговая 360°','360° wrap');
+      const mb = $('mapBadge');
+      mb.className = 'pill' + (qual.level === 'ok' ? ' qok' : (qual.level === 'warn' ? ' qwarn' : (qual.level === 'bad' ? ' qbad' : '')));
+      mb.textContent = ti.hasMap
+        ? ((isRu ? qual.labelRu : qual.labelEn) + ' · ' + ti.mapped + '/' + ti.count + ' LED · ' + wrapTxt)
+        : (L('Конус по умолчанию · ','Default cone · ') + ti.stripCount + ' LED');
       $('mapMeta').textContent = ti.hasMap
-        ? (L('Ракурсов: ','Views: ') + ti.views + ' · ' + L('Высота: ','Height: ') + ti.treeHeightCm + ' см · ' + L('Ошибка: ','Error: ') + ti.medianErrorPx + ' px')
+        ? (wrapTxt + ' · ' + L('Измерено: ','Measured: ') + ti.mapped + ', ' + L('расч.: ','interp.: ') + ti.interpolated
+           + (qual.missing ? (', ' + L('пропущено: ','missing: ') + qual.missing) : '')
+           + ' · ' + L('Ракурсов: ','Views: ') + ti.views + ' · ' + ti.medianErrorPx + ' px')
         : L('Карта ещё не откалибрована. Перейдите во вкладку «Сканер» или загрузите map.json.','No custom map yet. Open Scanner tab or upload map.json.');
+      updateSetupWizard(ti, st);
       $('pinbar').classList.toggle('hide', !ti.pinRequired);
       $('bLockPin').classList.toggle('hide', !(ti.pinSet && !ti.pinRequired));
       if (!qCount && ti.stripCount) $('scanCountInp').value = ti.stripCount;
       updateInfoTable();
-      if (curTab === 'draw') renderDrawCanvas();
+      if (curTab === 'draw') { renderDrawCanvas(); loadGifList(); }
       if (pendingSaveBin && !ti.pinRequired) await flushPendingSaveBin();
       if (showToast) toast(L('Подключено к ','Connected to ') + (inf.name || 'WLED'));
     } catch (e) {
@@ -2197,10 +2325,42 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
   async function uploadMapToEsp(map) {
     await uploadBinaryMapToEsp(encodeTR3D(map));
   }
+  // First-time setup wizard
+  function updateSetupWizard(ti, st) {
+    if (isEmbed || safeBack) { $('setupWizard').classList.add('hide'); return; }
+    let hidden = false, frontDone = false, plDone = false;
+    try {
+      hidden = localStorage.getItem('tree3d.wizHide') === '1';
+      frontDone = localStorage.getItem('tree3d.frontDone') === '1';
+      plDone = localStorage.getItem('tree3d.plDone') === '1';
+    } catch (_) {}
+    const s1 = !!(ti && ti.stripCount > 0);
+    const s2 = !!(ti && ti.hasMap);
+    const s3 = s2 && frontDone;
+    const s4 = plDone || !!(st && ((st.pl && st.pl > 0) || (st.ps && st.ps > 0)));
+    const mark = (id, ok) => {
+      const el = $(id);
+      if (!el) return;
+      el.classList.toggle('done', ok);
+      el.firstElementChild.textContent = ok ? '✓' : '○';
+    };
+    mark('wStep1', s1); mark('wStep2', s2); mark('wStep3', s3); mark('wStep4', s4);
+    $('setupWizard').classList.toggle('hide', hidden || (s1 && s2 && s3 && s4));
+  }
+  $('bHideWiz').onclick = () => {
+    try { localStorage.setItem('tree3d.wizHide', '1'); } catch (_) {}
+    $('setupWizard').classList.add('hide');
+  };
+  $('wStep2').onclick = () => showTab('scan');
+  $('wStep3').onclick = () => { $('frontSec').scrollIntoView({behavior: 'smooth', block: 'center'}); toast(L('Нажмите «📷 Авто по фото» ниже!','Tap "📷 Auto from Photo" below!')); };
+  $('wStep4').onclick = () => $('bMakePl').click();
+
   // Live visual front & mirror alignment: GREEN left · WHITE front center · RED right · dim BLUE back!
-  let frontWs = null, frontActive = false, frontMirror = false, frontKeepalive = null, activeCompassCfg = null;
+  let frontWs = null, frontActive = false, frontMirror = false, frontKeepalive = null, activeCompassCfg = null, missingActive = false;
   function stopFrontPreview(release = false) {
     if (frontKeepalive) { clearInterval(frontKeepalive); frontKeepalive = null; }
+    missingActive = false;
+    $('bShowMissing').classList.remove('act');
     if (!frontActive && !frontWs) {
       if (release) fetch(apiBase + '/api/tree3d/scan?op=release', {method: 'POST'}).catch(() => {});
       return;
@@ -2211,6 +2371,72 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     $('bCancelFront').disabled = true;
     if (release) fetch(apiBase + '/api/tree3d/scan?op=release', {method: 'POST'}).catch(() => {});
   }
+  function sendTreeRgbWs(rgb, count) {
+    const send = ws => {
+      if (!ws || ws.readyState !== 1 || ws.bufferedAmount >= 4096) return;
+      const CHUNK = 160;
+      for (let start = 0; start < count; start += CHUNK) {
+        const len = Math.min(CHUNK, count - start);
+        const isLast = (start + len >= count);
+        const pkt = new Uint8Array(3 + len * 3);
+        pkt[0] = 0x54;
+        pkt[1] = ((start >> 8) & 0x7F) | (isLast ? 0x80 : 0);
+        pkt[2] = start & 0xFF;
+        pkt.set(rgb.subarray(start * 3, (start + len) * 3), 3);
+        ws.send(pkt);
+      }
+    };
+    if (frontWs && frontWs.readyState === 1) { send(frontWs); return; }
+    if (frontWs && frontWs.readyState === 0) return;
+    if (isRemote && !apiBase) return;
+    const wsHost = apiBase ? apiBase.replace(/^http/i, 'ws') : ((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+    try {
+      frontWs = new WebSocket(wsHost + '/ws');
+      frontWs.binaryType = 'arraybuffer';
+      frontWs.onopen = () => { if (frontActive || missingActive) send(frontWs); };
+      frontWs.onclose = () => { frontWs = null; };
+    } catch (_) { frontWs = null; }
+  }
+  function pushMissingPreview() {
+    if (!treeMap || !treeMap.points) return;
+    const count = treeMap.count || (treeInfo && treeInfo.stripCount) || treeMap.points.length;
+    if (!count) return;
+    const rgb = new Uint8Array(count * 3);
+    // Default ALL LEDs to bright RED (missing/unmapped), then paint measured GREEN & interpolated AMBER!
+    for (let i = 0; i < count; i++) { rgb[i * 3] = 255; rgb[i * 3 + 1] = 20; rgb[i * 3 + 2] = 20; }
+    let nMeas = 0, nInt = 0;
+    for (const pt of treeMap.points) {
+      if (pt.index < 0 || pt.index >= count) continue;
+      const o = pt.index * 3;
+      if (pt.interpolated) { rgb[o] = 255; rgb[o + 1] = 165; rgb[o + 2] = 0; nInt++; }
+      else { rgb[o] = 0; rgb[o + 1] = 220; rgb[o + 2] = 45; nMeas++; }
+    }
+    const nMiss = Math.max(0, count - nMeas - nInt);
+    liveRgb = rgb;
+    missingActive = true;
+    frontActive = false;
+    $('bShowMissing').classList.add('act');
+    $('bCancelFront').disabled = false;
+    $('mapMeta').textContent = L(
+      `Проверка карты на ёлке: зелёные — измерено (${nMeas}) · жёлтые — расчётные (${nInt}) · красные — пропущено (${nMiss})`,
+      `Live map check: green = measured (${nMeas}) · amber = interpolated (${nInt}) · red = missing (${nMiss})`
+    );
+    sendTreeRgbWs(rgb, count);
+    if (!frontKeepalive) {
+      frontKeepalive = setInterval(() => {
+        if (missingActive && !document.hidden) sendTreeRgbWs(liveRgb, count);
+      }, 1500);
+    }
+  }
+  $('bShowMissing').onclick = () => {
+    if (missingActive) { stopFrontPreview(true); refreshAll(false); return; }
+    if (!treeInfo || !treeInfo.hasMap) {
+      toast(L('Сначала откалибруйте 3D-карту во вкладке «Сканер»','Calibrate a 3D map in Scanner first'), true);
+      return;
+    }
+    stopFrontPreview(false);
+    pushMissingPreview();
+  };
   function pushFrontPreview(deg, isKeepalive = false) {
     if (!treeMap || !treeMap.points || !treeMap.points.length) return;
     const count = treeMap.count || (treeInfo && treeInfo.stripCount) || treeMap.points.length;
@@ -2247,6 +2473,8 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
       }
     }
     liveRgb = rgb;
+    missingActive = false;
+    $('bShowMissing').classList.remove('act');
     if (!isKeepalive) {
       yaw = rad; autoSpin = false; $('bSpin').classList.remove('act');
     }
@@ -2258,30 +2486,7 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
         if (frontActive && !document.hidden) pushFrontPreview(parseInt($('sFrontDeg').value, 10) || 0, true);
       }, 1500);
     }
-    const send = ws => {
-      if (!ws || ws.readyState !== 1 || ws.bufferedAmount >= 4096) return;
-      const CHUNK = 160;
-      for (let start = 0; start < count; start += CHUNK) {
-        const len = Math.min(CHUNK, count - start);
-        const isLast = (start + len >= count);
-        const pkt = new Uint8Array(3 + len * 3);
-        pkt[0] = 0x54;
-        pkt[1] = ((start >> 8) & 0x7F) | (isLast ? 0x80 : 0);
-        pkt[2] = start & 0xFF;
-        pkt.set(rgb.subarray(start * 3, (start + len) * 3), 3);
-        ws.send(pkt);
-      }
-    };
-    if (frontWs && frontWs.readyState === 1) { send(frontWs); return; }
-    if (frontWs && frontWs.readyState === 0) return;
-    if (isRemote && !apiBase) return;
-    const wsHost = apiBase ? apiBase.replace(/^http/i, 'ws') : ((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-    try {
-      frontWs = new WebSocket(wsHost + '/ws');
-      frontWs.binaryType = 'arraybuffer';
-      frontWs.onopen = () => { if (frontActive) send(frontWs); };
-      frontWs.onclose = () => { frontWs = null; };
-    } catch (_) { frontWs = null; }
+    sendTreeRgbWs(rgb, count);
   }
   $('bAutoCompass').onclick = e => {
     if (!treeMap || !treeMap.points || !treeMap.points.length) return;
@@ -2350,11 +2555,13 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     pushFrontPreview(parseInt($('sFrontDeg').value, 10) || 0);
   };
   $('bCancelFront').onclick = () => {
+    const wasMissing = missingActive;
     frontMirror = false; $('bMirrorFront').classList.remove('act');
     $('sFrontDeg').value = 0; $('vFrontDeg').textContent = '0°';
     $('bSaveFront').disabled = true;
     $('frontStatus').textContent = '';
     stopFrontPreview(true);
+    if (wasMissing) refreshAll(false);
   };
   $('bSaveFront').onclick = async () => {
     const deg = parseInt($('sFrontDeg').value, 10) || 0;
@@ -2372,6 +2579,7 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
         };
       }
       await uploadMapToEsp(outMap);
+      try { localStorage.setItem('tree3d.frontDone', '1'); } catch (_) {}
       frontMirror = false; $('bMirrorFront').classList.remove('act');
       $('sFrontDeg').value = 0; $('vFrontDeg').textContent = '0°';
       $('bSaveFront').disabled = true;
@@ -3106,6 +3314,7 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
       });
       await sleep(150);
       await apiJson('/json/state', {ps: 12});
+      try { localStorage.setItem('tree3d.plDone', '1'); } catch (_) {}
       toast(L('3D-плейлист (ID 12) создан и запущен!','3D Playlist (ID 12) created and started!'));
       await refreshAll(false);
     } catch (e) { toast(e.message, true); }
@@ -3115,9 +3324,106 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
   const DRAW_W = 24, DRAW_H = 16;
   const SWATCHES = ['#ff2020','#ff8800','#ffd700','#22dd44','#00d8ff','#2266ff','#aa33ff','#ff44bb','#ffffff','#000000'];
   const drawFrames = [new Uint8Array(DRAW_W * DRAW_H * 3)];
+  const drawUndo = [[]];
   let drawIdx = 0, drawTool = 'pen', drawColor = [255, 40, 40], drawDown = false;
   let drawPlayT = null, drawWs = null, drawDirty = false, drawSendTimer = null;
   const drawCv = $('drawCv'), drawCtx = drawCv.getContext('2d');
+
+  function pushDrawUndo() {
+    if (!drawUndo[drawIdx]) drawUndo[drawIdx] = [];
+    drawUndo[drawIdx].push(new Uint8Array(drawFrames[drawIdx]));
+    if (drawUndo[drawIdx].length > 20) drawUndo[drawIdx].shift();
+    $('bDrawUndo').disabled = false;
+  }
+  $('bDrawUndo').onclick = () => {
+    const st = drawUndo[drawIdx];
+    if (!st || !st.length) return;
+    drawFrames[drawIdx] = st.pop();
+    $('bDrawUndo').disabled = !st.length;
+    renderDrawCanvas();
+    scheduleDrawPush();
+  };
+
+  // Ready-made 24x16 templates (centered at front u=0.5)
+  const DRAW_TPLS = {
+    star: { col: [255, 215, 40], bg: [8, 16, 40], rows: [
+      '...........*............',
+      '...........*............',
+      '..........***...........',
+      '..........***...........',
+      '......***********.......',
+      '.......*********........',
+      '........*******.........',
+      '.........*****..........',
+      '........*******.........',
+      '.......***...***........',
+      '......**.......**.......',
+      '........................'
+    ]},
+    heart: { col: [255, 25, 65], bg: [12, 4, 18], rows: [
+      '........................',
+      '.......***...***........',
+      '......***** *****.......',
+      '.....*************......',
+      '.....*************......',
+      '......***********.......',
+      '.......*********........',
+      '........*******.........',
+      '.........*****..........',
+      '..........***...........',
+      '...........*............',
+      '........................'
+    ]},
+    snow: { col: [150, 230, 255], bg: [5, 14, 38], rows: [
+      '...........*............',
+      '........*..*..*.........',
+      '.........*****..........',
+      '......*...***...*.......',
+      '.......*.*****.*........',
+      '.....*************......',
+      '.......*.*****.*........',
+      '......*...***...*.......',
+      '.........*****..........',
+      '........*..*..*.........',
+      '...........*............',
+      '........................'
+    ]},
+    smile: { col: [255, 210, 30], bg: [6, 12, 30], rows: [
+      '........*******.........',
+      '......***********.......',
+      '.....*************......',
+      '....***..*****..***.....',
+      '....***..*****..***.....',
+      '....***************.....',
+      '....***************.....',
+      '....***..*****..***.....',
+      '.....***.......***......',
+      '......***********.......',
+      '........*******.........',
+      '........................'
+    ]}
+  };
+  document.querySelectorAll('[data-tpl]').forEach(btn => btn.onclick = () => {
+    const t = DRAW_TPLS[btn.dataset.tpl];
+    if (!t) return;
+    pushDrawUndo();
+    const fr = drawFrames[drawIdx];
+    for (let i = 0; i < DRAW_W * DRAW_H; i++) {
+      fr[i * 3] = t.bg[0]; fr[i * 3 + 1] = t.bg[1]; fr[i * 3 + 2] = t.bg[2];
+    }
+    const y0 = Math.floor((DRAW_H - t.rows.length) / 2);
+    for (let r = 0; r < t.rows.length; r++) {
+      const line = t.rows[r];
+      for (let c = 0; c < Math.min(DRAW_W, line.length); c++) {
+        if (line[c] === '*') {
+          const o = ((y0 + r) * DRAW_W + c) * 3;
+          fr[o] = t.col[0]; fr[o + 1] = t.col[1]; fr[o + 2] = t.col[2];
+        }
+      }
+    }
+    renderDrawCanvas();
+    scheduleDrawPush();
+  });
 
   const hexToRgb = h => [parseInt(h.slice(1,3),16)||0, parseInt(h.slice(3,5),16)||0, parseInt(h.slice(5,7),16)||0];
   function setDrawTool(t) {
@@ -3151,6 +3457,7 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
   $('bToolErase').onclick = () => setDrawTool('erase');
   $('bToolFill').onclick = () => setDrawTool('fill');
   $('bToolClear').onclick = () => {
+    pushDrawUndo();
     drawFrames[drawIdx].fill(0);
     renderDrawCanvas();
     scheduleDrawPush();
@@ -3159,6 +3466,7 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
   function updateFrameLabel() {
     $('drawFrLbl').textContent = (drawIdx + 1) + ' / ' + drawFrames.length;
     $('bFrDel').disabled = drawFrames.length <= 1;
+    $('bDrawUndo').disabled = !(drawUndo[drawIdx] && drawUndo[drawIdx].length);
   }
   function renderDrawCanvas() {
     const fr = drawFrames[drawIdx];
@@ -3255,17 +3563,18 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     const y = Math.floor((e.clientY - rect.top) * DRAW_H / rect.height);
     return [Math.max(0, Math.min(DRAW_W - 1, x)), Math.max(0, Math.min(DRAW_H - 1, y))];
   }
-  drawCv.onpointerdown = e => { drawDown = true; drawCv.setPointerCapture(e.pointerId); const [x, y] = cellFromEvt(e); paintCell(x, y); };
+  drawCv.onpointerdown = e => { drawDown = true; drawCv.setPointerCapture(e.pointerId); pushDrawUndo(); const [x, y] = cellFromEvt(e); paintCell(x, y); };
   drawCv.onpointermove = e => { if (!drawDown || drawTool === 'fill') return; const [x, y] = cellFromEvt(e); paintCell(x, y); };
   drawCv.onpointerup = drawCv.onpointercancel = () => { drawDown = false; };
 
   $('bFrPrev').onclick = () => { drawIdx = (drawIdx + drawFrames.length - 1) % drawFrames.length; renderDrawCanvas(); scheduleDrawPush(); };
   $('bFrNext').onclick = () => { drawIdx = (drawIdx + 1) % drawFrames.length; renderDrawCanvas(); scheduleDrawPush(); };
-  $('bFrAdd').onclick = () => { drawFrames.splice(drawIdx + 1, 0, new Uint8Array(DRAW_W * DRAW_H * 3)); drawIdx++; renderDrawCanvas(); scheduleDrawPush(); };
-  $('bFrDup').onclick = () => { drawFrames.splice(drawIdx + 1, 0, new Uint8Array(drawFrames[drawIdx])); drawIdx++; renderDrawCanvas(); scheduleDrawPush(); };
+  $('bFrAdd').onclick = () => { drawFrames.splice(drawIdx + 1, 0, new Uint8Array(DRAW_W * DRAW_H * 3)); drawUndo.splice(drawIdx + 1, 0, []); drawIdx++; renderDrawCanvas(); scheduleDrawPush(); };
+  $('bFrDup').onclick = () => { drawFrames.splice(drawIdx + 1, 0, new Uint8Array(drawFrames[drawIdx])); drawUndo.splice(drawIdx + 1, 0, []); drawIdx++; renderDrawCanvas(); scheduleDrawPush(); };
   $('bFrDel').onclick = () => {
     if (drawFrames.length <= 1) return;
     drawFrames.splice(drawIdx, 1);
+    drawUndo.splice(drawIdx, 1);
     drawIdx = Math.min(drawIdx, drawFrames.length - 1);
     renderDrawCanvas(); scheduleDrawPush();
   };
@@ -3383,14 +3692,76 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
       }
       if (!r.ok) throw new Error('Upload HTTP ' + r.status);
       await sleep(150);
-      await apiJson('/json/state', {on: true, seg: [{id: 0, fx: 53, frz: false, sx: 128, ix: 0, n: name}]});
-      $('drawStatus').textContent = L('Сохранено и запущено: ' + name + ' (' + gifBytes.length + ' Б). Теперь можно сохранить в пресет WLED!','Saved & playing: ' + name + ' (' + gifBytes.length + ' B). You can now save it as a WLED preset!');
-      toast(L('GIF ' + name + ' запущен на ёлке!','GIF ' + name + ' playing on tree!'));
+      const gifState = {on: true, seg: [{id: 0, fx: 53, frz: false, sx: 128, ix: 0, n: name}]};
+      await apiJson('/json/state', gifState);
+      let extra = '';
+      if ($('drawPresetChk').checked) {
+        const pid = await saveQuickPreset('GIF: ' + name.replace(/\.gif$/i, ''), gifState);
+        extra = L(' · сохранён пресет #' + pid, ' · saved Preset #' + pid);
+      }
+      $('drawStatus').textContent = L('Сохранено и запущено: ' + name + ' (' + gifBytes.length + ' Б)' + extra,'Saved & playing: ' + name + ' (' + gifBytes.length + ' B)' + extra);
+      toast(L('GIF ' + name + ' запущен' + extra + '!','GIF ' + name + ' playing' + extra + '!'));
+      loadGifList();
     } catch (e) {
       $('drawStatus').textContent = e.message;
       toast(e.message, true);
     }
   };
+
+  async function loadGifList() {
+    if (isRemote && !apiBase) return;
+    const box = $('gifList');
+    try {
+      const r = await fetch(apiBase + '/edit?func=list', {cache: 'no-store'});
+      if (r.status === 401) {
+        box.textContent = '';
+        const n = document.createElement('div'); n.className = 'note';
+        n.textContent = L('Введите PIN выше, чтобы просматривать и удалять GIF-файлы на плате.','Enter PIN above to view and delete GIF files on controller.');
+        box.appendChild(n);
+        return;
+      }
+      if (!r.ok) return;
+      const files = (await r.json()).filter(f => f && f.name && /\.gif$/i.test(f.name));
+      box.textContent = '';
+      if (!files.length) {
+        const n = document.createElement('div'); n.className = 'note';
+        n.textContent = L('На плате пока нет сохранённых .gif файлов.','No saved .gif files on controller yet.');
+        box.appendChild(n);
+        return;
+      }
+      for (const f of files) {
+        const cleanName = f.name.replace(/^\/+/, '');
+        const row = document.createElement('div'); row.className = 'vitem';
+        const lbl = document.createElement('span');
+        lbl.textContent = cleanName + ' (' + Math.max(1, Math.round((f.size || 0) / 1024)) + ' КБ)';
+        const acts = document.createElement('span');
+        const bPlay = document.createElement('button');
+        bPlay.className = 'btn sm ok'; bPlay.textContent = '▶'; bPlay.title = L('Включить','Play');
+        bPlay.onclick = async () => {
+          try {
+            stopDrawLive(true);
+            await apiJson('/json/state', {on: true, seg: [{id: 0, fx: 53, frz: false, sx: 128, ix: 0, n: cleanName}]});
+            toast(L('Запущен ' + cleanName,'Playing ' + cleanName));
+          } catch (e) { toast(e.message, true); }
+        };
+        const bDel = document.createElement('button');
+        bDel.className = 'btn sm err'; bDel.textContent = '×'; bDel.title = L('Удалить','Delete');
+        bDel.onclick = async () => {
+          if (!confirm(L('Удалить файл ' + cleanName + ' с контроллера?','Delete ' + cleanName + ' from controller?'))) return;
+          try {
+            const dr = await fetch(apiBase + '/edit?func=delete&path=' + encodeURIComponent('/' + cleanName));
+            if (!dr.ok) throw new Error('HTTP ' + dr.status);
+            toast(L('Удалён ' + cleanName,'Deleted ' + cleanName));
+            loadGifList();
+          } catch (e) { toast(e.message, true); }
+        };
+        acts.append(bPlay, bDel);
+        row.append(lbl, acts);
+        box.appendChild(row);
+      }
+    } catch (_) {}
+  }
+  $('bRefGifs').onclick = loadGifList;
   renderDrawCanvas();
 
   // Init
@@ -3399,7 +3770,7 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     document.querySelector('.top').classList.add('hide');
     $('hostbar').classList.add('hide');
     $('pinbar').classList.add('hide');
-    document.querySelectorAll('#tab-map .sec').forEach((s, idx) => { if (idx > 0) s.classList.add('hide'); });
+    document.querySelectorAll('#tab-map .sec').forEach(s => { if (s.id !== 'sec3d') s.classList.add('hide'); });
     $('mapHint').classList.add('hide');
     document.querySelector('.wrap').style.padding = '4px';
     $('view3d').style.height = 'calc(100vh - 28px)';

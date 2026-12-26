@@ -1,5 +1,17 @@
 # Changelog — WLED-Tree3D
 
+## v1.2.5 (2026-12-26)
+
+- **First-Time Quick Setup Wizard (`/tree`)**:
+  - Compact 4-step checklist card (`1. LED Pin & Count → 2. Camera Scan → 3. 1-Photo Front → 4. 3D Playlist`) auto-tracks progress and hides itself once setup is complete (or dismissed).
+- **1-Tap Preset Saving, Quick Chips & Enhanced Draw 3D Editor (`/tree` & `/tree#draw`)**:
+  - Inline text editor now includes **background color picker**, quick 1-tap chips (`С Новым Годом!`, `2027`, `🕒 #HHMM`, `📅 #DATE`), last-text memory, and **«★ В пресет»** (permanently saves text to Flash without leaving `/tree`).
+  - **Draw 3D** adds **20-step Undo (`↶ Отменить`)**, **4 ready-made 1-tap templates** (Star, Heart, Snowflake, Smile), automatic **«★ В пресет»** saving on GIF upload, and a **Saved GIF Manager** (`/edit?func=list` & `delete`) to play or delete GIFs on Flash directly from `/tree#draw`.
+- **Map Quality Status & Live «Highlight Missing LEDs» Diagnostic**:
+  - Human-readable quality badge (`Отлично / Хорошо / Нужен доскан`) with wrap type (`Фронтальная матрица` / `Круговая 360°`) and **«Показать пропущенные»** live tree mode (Green = measured, Amber = interpolated, Red = unmapped).
+- **Lean `ota-firmware` Mirror (`release.yml`)**:
+  - Updated Release CI to auto-prune old binaries on `ota-firmware` (retaining only the current + previous version during CI, and pruned legacy `v1.0.0–v1.2.4` images from the mirror).
+
 ## v1.2.4 (2026-12-26)
 
 - **Inline Text Editor Right Inside `/tree` (`3D Карта`)**:

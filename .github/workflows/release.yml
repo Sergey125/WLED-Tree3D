@@ -42,15 +42,24 @@ jobs:
       with:
         ref: ota-firmware
         path: mirror
-    - name: Append release files to the OTA mirror
+    - name: Append release files to the OTA mirror (keep latest 2 releases)
       if: github.repository == 'Sergey125/WLED-Tree3D'
       shell: bash
       run: |
         shopt -s nullglob
+        cur_ver="${GITHUB_REF_NAME#v}"
         files=(WLED_*.bin WLED_*.bin.gz)
         (( ${#files[@]} > 0 ))
+        # Keep only the most recent previous version alongside the new draft so live OTA never breaks while pruning older releases
+        prev_ver=$(ls mirror/WLED_*.bin 2>/dev/null | sed -E 's|^mirror/WLED_([^_]+)_.*|\1|' | grep -vxF "$cur_ver" | sort -V | tail -n 1 || true)
+        for existing in mirror/WLED_*.bin mirror/WLED_*.bin.gz; do
+          base=$(basename "$existing")
+          if [[ "$base" != "WLED_${cur_ver}_"* && ( -z "$prev_ver" || "$base" != "WLED_${prev_ver}_"* ) ]]; then
+            git -C mirror rm -q -f -- "$base"
+          fi
+        done
         for file in "${files[@]}"; do
-          [[ "$file" == "WLED_${GITHUB_REF_NAME#v}_"* ]]
+          [[ "$file" == "WLED_${cur_ver}_"* ]]
           if [[ -e "mirror/$file" || -L "mirror/$file" ]]; then
             cmp -- "$file" "mirror/$file"
           else
@@ -61,7 +70,7 @@ jobs:
         if ! git -C mirror diff --cached --quiet; then
           git -C mirror config user.name "github-actions[bot]"
           git -C mirror config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git -C mirror commit -m "Add OTA images for $GITHUB_REF_NAME"
+          git -C mirror commit -m "Update OTA images for $GITHUB_REF_NAME"
           git -C mirror push origin HEAD:refs/heads/ota-firmware
         fi
     # AI: end
