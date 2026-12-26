@@ -93,7 +93,8 @@ static void ensureTree3DGifMap(Segment* seg, uint16_t gw, uint16_t gh) {
     float px = 0.0f, py = 0.0f, pz = 0.0f;
     bool mapped = true;
     tree3dMap.getCoord(uint16_t(seg->start + i), total, px, py, pz, mapped);
-    const float u = Tree3DEffects::wrap01(Tree3DEffects::fastAtan2(px, pz) / Tree3DEffects::TAU_F + 0.5f);
+    const float az = Tree3DEffects::fastAtan2(px, pz);
+    const float u = tree3dMap.mapSurfaceU(px, pz, az);
     const float v = Tree3DEffects::clamp01(1.0f - py);
     uint16_t gx = uint16_t(u * float(gw));
     if (gx >= gw) gx = uint16_t(gw - 1u);

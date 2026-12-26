@@ -1066,7 +1066,7 @@ function reconstructViews(views, opts = {}) {
     finalPts.push(recovered[recovered.length - 1]);
   }
 
-  // 8b. Normalize vertical range only when out-of-bounds/squashed, center tip axis cleanly, and ensure View #1 faces +Z front.
+  // 8b. Normalize vertical range only when out-of-bounds/squashed, center tip axis cleanly, and align front face to +Z.
   const allYs = finalPts.map(p => p.xyz[1]);
   const minY = Math.min(...allYs), maxY = Math.max(...allYs), spanY = maxY - minY;
   const needYNorm = (minY < -0.02 || maxY > 1.02 || spanY < 0.72) && spanY > 0.25;
@@ -1092,6 +1092,13 @@ function reconstructViews(views, opts = {}) {
       xyz: [Math.round(rx * 1e5) / 1e5, Math.round(ny * 1e5) / 1e5, Math.round(rz * 1e5) / 1e5]
     };
   });
+
+  // 8c. If LEDs form a front-only / half-cone matrix (aspect >= 1.75), snap the sheet flat along X with convex bulge facing +Z
+  // and offset virtual trunk behind the sheet so Draw 3D, GIFs, Text, and 3D effects all face straight forward.
+  const surf = analyzeMapSurface(finalPts);
+  if (surf.aspect >= 1.75) {
+    finalPts = alignFrontMatrix({ count, points: finalPts }).points;
+  }
 
   return {
     version: 1,
@@ -1461,39 +1468,127 @@ function mirrorMapX(map) {
   };
 }
 
-function compassSectorConfig(map) {
-  const pts = (map && Array.isArray(map.points)) ? map.points : [];
-  if (pts.length < 6) return { centerDeg: 0, halfWidthDeg: 60 };
-  let sx = 0, sz = 0, n = 0;
-  const azs = [];
+// Mirrors Tree3D::MapStore::analyzeSurface() in firmware so Draw 3D, GIFs, Text, and Compass agree 100%.
+function analyzeMapSurface(mapOrPts) {
+  const pts = Array.isArray(mapOrPts) ? mapOrPts : ((mapOrPts && Array.isArray(mapOrPts.points)) ? mapOrPts.points : []);
+  const def = { flatMode: false, aspect: 1, rBar: 0, minX: -0.35, maxX: 0.35, alignDeg: 0, medZ: 0 };
+  if (pts.length < 12) return def;
+  let mx = 0, mz = 0, nLo = 0, minX = Infinity, maxX = -Infinity;
+  const zsAll = [];
   for (const pt of pts) {
-    const r = Math.hypot(pt.xyz[0], pt.xyz[2]);
-    if (r < 0.02) continue;
-    const a = Math.atan2(pt.xyz[0], pt.xyz[2]);
-    azs.push(a);
-    sx += Math.sin(a); sz += Math.cos(a); n++;
+    if (!pt || !pt.xyz) continue;
+    const [x, y, z] = pt.xyz;
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    zsAll.push(z);
+    if (y < 0.78) { mx += x; mz += z; nLo++; }
   }
-  if (n < 6) return { centerDeg: 0, halfWidthDeg: 60 };
-  const rBar = Math.hypot(sx, sz) / n;
-  if (rBar <= 0.65) return { centerDeg: 0, halfWidthDeg: 60 };
-  const meanA = Math.atan2(sx, sz);
-  const diffs = azs.map(a => {
-    let d = (a - meanA) * 180 / Math.PI;
-    while (d > 180) d -= 360;
-    while (d < -180) d += 360;
-    return Math.abs(d);
-  });
-  const q65 = quantile(diffs, 0.65);
+  if (nLo < 12 || maxX <= minX + 0.05) return def;
+  mx /= nLo; mz /= nLo;
+  let cxx = 0, czz = 0, cxz = 0, sx = 0, sz = 0;
+  for (const pt of pts) {
+    if (!pt || !pt.xyz || pt.xyz[1] >= 0.78) continue;
+    const [x, , z] = pt.xyz;
+    const dx = x - mx, dz = z - mz;
+    cxx += dx * dx; czz += dz * dz; cxz += dx * dz;
+    const r = Math.hypot(x, z);
+    if (r > 0.02) { sx += x / r; sz += z / r; }
+  }
+  cxx /= nLo; czz /= nLo; cxz /= nLo;
+  const tr = cxx + czz;
+  const disc = Math.sqrt(Math.max(0, (cxx - czz) * (cxx - czz) + 4 * cxz * cxz));
+  const l1 = 0.5 * (tr + disc), l2 = Math.max(1e-6, 0.5 * (tr - disc));
+  const aspect = Math.sqrt(l1 / l2);
+  const rBar = Math.hypot(sx, sz) / nLo;
+  const flatMode = (aspect >= 1.75) || (rBar >= 0.55);
+  const pad = Math.max(0.02, (maxX - minX) * 0.03);
+
+  // Compute rotation angle that aligns the front sheet's principal width along X with convex bulge facing +Z
+  let rad = -0.5 * Math.atan2(2 * cxz, cxx - czz);
+  const c1 = Math.cos(rad), s1 = Math.sin(rad);
+  let maxAbsX = 0;
+  const proj = [];
+  for (const pt of pts) {
+    if (!pt || !pt.xyz || pt.xyz[1] >= 0.78) continue;
+    const dx = pt.xyz[0] - mx, dz = pt.xyz[2] - mz;
+    const nx = dx * c1 - dz * s1, nz = dx * s1 + dz * c1;
+    if (Math.abs(nx) > maxAbsX) maxAbsX = Math.abs(nx);
+    proj.push([nx, nz]);
+  }
+  let midS = 0, midN = 0, edgS = 0, edgN = 0;
+  for (const [nx, nz] of proj) {
+    if (Math.abs(nx) <= 0.35 * maxAbsX) { midS += nz; midN++; }
+    else if (Math.abs(nx) >= 0.65 * maxAbsX) { edgS += nz; edgN++; }
+  }
+  if (midN >= 3 && edgN >= 3) {
+    const diff = (midS / midN) - (edgS / edgN);
+    if (diff < -0.012) rad += Math.PI;
+  } else if (Math.cos(rad) < 0) {
+    rad += Math.PI;
+  }
+  let alignDeg = Math.round(rad * 180 / Math.PI);
+  while (alignDeg > 180) alignDeg -= 360;
+  while (alignDeg <= -180) alignDeg += 360;
+
   return {
-    centerDeg: Math.round(meanA * 180 / Math.PI),
-    halfWidthDeg: Math.max(15, Math.min(55, Math.round(q65 * 0.55)))
+    flatMode, aspect, rBar,
+    minX: minX - pad, maxX: maxX + pad,
+    alignDeg, medZ: quantile(zsAll, 0.5)
   };
 }
 
+function mapSurfaceU(pt, surf) {
+  const [x, , z] = pt.xyz;
+  if (surf && surf.flatMode) {
+    const span = surf.maxX - surf.minX;
+    return span > 1e-4 ? clamp01((x - surf.minX) / span) : 0.5;
+  }
+  return ((Math.atan2(x, z) / (Math.PI * 2) + 0.5) % 1 + 1) % 1;
+}
+
+function alignFrontMatrix(map) {
+  if (!map || !Array.isArray(map.points) || map.points.length < 12) return map;
+  const surf = analyzeMapSurface(map);
+  let out = surf.alignDeg ? rotateMapYaw(map, surf.alignDeg) : { ...map, points: map.points.map(p => ({ ...p, xyz: p.xyz.slice() })) };
+  const xs = out.points.map(p => p.xyz[0]);
+  const zs = out.points.map(p => p.xyz[2]);
+  const cx = 0.5 * (Math.min(...xs) + Math.max(...xs));
+  const medZ = quantile(zs, 0.5);
+  const zShift = Math.max(0, 0.14 - medZ);
+  return {
+    ...out,
+    points: out.points.map(pt => ({
+      ...pt,
+      xyz: [
+        Math.round((pt.xyz[0] - cx) * 10000) / 10000,
+        pt.xyz[1],
+        Math.round((pt.xyz[2] + zShift) * 10000) / 10000
+      ]
+    }))
+  };
+}
+
+function compassSectorConfig(map) {
+  const surf = analyzeMapSurface(map);
+  if (surf.flatMode) {
+    return { centerDeg: 0, halfWidthDeg: 30, flat: true, minX: surf.minX, maxX: surf.maxX, alignDeg: surf.alignDeg };
+  }
+  return { centerDeg: 0, halfWidthDeg: 60, flat: false };
+}
+
 function assignCompassSectors(map, cfg) {
+  const sec = new Map();
+  if (cfg && cfg.flat) {
+    const span = Math.max(1e-4, (cfg.maxX || 0.35) - (cfg.minX || -0.35));
+    const minX = cfg.minX !== undefined ? cfg.minX : -0.35;
+    for (const pt of ((map && map.points) || [])) {
+      const u = clamp01((pt.xyz[0] - minX) / span);
+      sec.set(pt.index, (u >= 0.35 && u <= 0.65) ? 0 : (u > 0.65 ? 1 : 2));
+    }
+    return sec;
+  }
   const cDeg = (cfg && cfg.centerDeg) || 0;
   const wDeg = (cfg && cfg.halfWidthDeg) || 60;
-  const sec = new Map();
   for (const pt of ((map && map.points) || [])) {
     let d = Math.atan2(pt.xyz[0], pt.xyz[2]) * 180 / Math.PI - cDeg;
     while (d > 180) d -= 360;
@@ -1549,6 +1644,54 @@ function solveCompassPose(map, cfg, stats) {
 
   const sectors = assignCompassSectors(map, cfg);
   const pts = map.points;
+
+  // Front-matrix mode: snap flat along principal plane (convex bulge facing +Z) and determine mirror cleanly from R/G/B left-to-right order!
+  if (cfg && cfg.flat) {
+    const aDeg = cfg.alignDeg !== undefined ? cfg.alignDeg : analyzeMapSurface(map).alignDeg;
+    const evalFlat = (deg, mirror) => {
+      const rad = deg * Math.PI / 180, c = Math.cos(rad), s = Math.sin(rad);
+      const pW = [0, 0, 0], pX = [0, 0, 0];
+      let pTot = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const pt = pts[i], k = sectors.get(pt.index);
+        if (k === undefined) continue;
+        let rx = pt.xyz[0] * c - pt.xyz[2] * s;
+        if (mirror) rx = -rx;
+        pW[k] += 1; pX[k] += rx; pTot += 1;
+      }
+      if (!pTot) return 1e9;
+      const pWn = [pW[0] / pTot, pW[1] / pTot, pW[2] / pTot];
+      const pXc = [0, 1, 2].map(k => pW[k] > 0 ? pX[k] / pW[k] : 0);
+      let pWVis = 0, pCx = 0;
+      for (const k of obsVis) { pWVis += pWn[k]; pCx += pWn[k] * pXc[k]; }
+      if (pWVis <= 1e-4) return 1e9;
+      pCx /= pWVis;
+      let pVar = 0;
+      for (const k of obsVis) pVar += pWn[k] * (pXc[k] - pCx) * (pXc[k] - pCx);
+      const pSx = Math.max(0.015, Math.sqrt(pVar / pWVis));
+      const pNx = [0, 1, 2].map(k => (pXc[k] - pCx) / pSx);
+      let loss = 0;
+      for (const k of obsVis) loss += 0.9 * obsW[k] * Math.abs(obsNx[k] - pNx[k]);
+      for (let i = 0; i < obsVis.length; i++) {
+        for (let j = i + 1; j < obsVis.length; j++) {
+          const a = obsVis[i], b = obsVis[j], dxObs = obsX[b] - obsX[a];
+          if (Math.abs(dxObs) > 0.012 && dxObs * (pXc[b] - pXc[a]) < 0) loss += 1.2 * (obsW[a] + obsW[b]);
+        }
+      }
+      return loss;
+    };
+    const lNorm = evalFlat(aDeg, false), lMir = evalFlat(aDeg, true);
+    const mirror = lMir < lNorm;
+    const bestL = Math.min(lNorm, lMir), altL = Math.max(lNorm, lMir);
+    let deg = Math.round(aDeg);
+    while (deg > 180) deg -= 360;
+    while (deg <= -180) deg += 360;
+    return {
+      ok: true, deg, mirror, flat: true,
+      loss: Math.round(bestL * 1000) / 1000,
+      confidence: Math.round(clamp01((altL - bestL) / Math.max(0.15, altL + 0.05)) * 100) / 100
+    };
+  }
 
   const evalPose = (deg, mirror) => {
     const rad = deg * Math.PI / 180, c = Math.cos(rad), s = Math.sin(rad);
@@ -2044,19 +2187,34 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     const rgb = new Uint8Array(count * 3);
     const rad = deg * Math.PI / 180;
     const c = Math.cos(rad), s = Math.sin(rad);
+    const surf = analyzeMapSurface(treeMap);
+    let rMinX = Infinity, rMaxX = -Infinity;
+    const rotList = [];
     for (const pt of treeMap.points) {
       if (pt.index < 0 || pt.index >= count) continue;
-      // Rotate by +deg first, then optionally mirror X -> matches exact saved orientation!
       let rx = pt.xyz[0] * c - pt.xyz[2] * s;
       const rz = pt.xyz[0] * s + pt.xyz[2] * c;
       if (frontMirror) rx = -rx;
-      const adDeg = Math.atan2(rx, rz) * 180 / Math.PI;
-      const ad = Math.abs(adDeg);
-      const o = pt.index * 3;
-      if (ad <= 18) { rgb[o] = 255; rgb[o + 1] = 255; rgb[o + 2] = 255; }           // Bright WHITE front center
-      else if (ad <= 88 && adDeg < 0) { rgb[o] = 10; rgb[o + 1] = 220; rgb[o + 2] = 35; }  // GREEN = LEFT side
-      else if (ad <= 88 && adDeg > 0) { rgb[o] = 240; rgb[o + 1] = 25; rgb[o + 2] = 20; }  // RED = RIGHT side
-      else { rgb[o] = 8; rgb[o + 1] = 22; rgb[o + 2] = 80; }                       // Dim BLUE = BACK
+      if (rx < rMinX) rMinX = rx;
+      if (rx > rMaxX) rMaxX = rx;
+      rotList.push([pt.index, rx, rz]);
+    }
+    const rSpan = Math.max(0.05, rMaxX - rMinX);
+    for (const [idx, rx, rz] of rotList) {
+      const o = idx * 3;
+      if (surf.flatMode) {
+        const u = (rx - rMinX) / rSpan;
+        if (Math.abs(u - 0.5) <= 0.11) { rgb[o] = 255; rgb[o + 1] = 255; rgb[o + 2] = 255; }       // Bright WHITE center stripe
+        else if (u < 0.5)              { rgb[o] = 10;  rgb[o + 1] = 220; rgb[o + 2] = 35;  }       // GREEN = LEFT half
+        else                           { rgb[o] = 240; rgb[o + 1] = 25;  rgb[o + 2] = 20;  }       // RED = RIGHT half
+      } else {
+        const adDeg = Math.atan2(rx, rz) * 180 / Math.PI;
+        const ad = Math.abs(adDeg);
+        if (ad <= 18) { rgb[o] = 255; rgb[o + 1] = 255; rgb[o + 2] = 255; }           // Bright WHITE front center
+        else if (ad <= 88 && adDeg < 0) { rgb[o] = 10; rgb[o + 1] = 220; rgb[o + 2] = 35; }  // GREEN = LEFT side
+        else if (ad <= 88 && adDeg > 0) { rgb[o] = 240; rgb[o + 1] = 25; rgb[o + 2] = 20; }  // RED = RIGHT side
+        else { rgb[o] = 8; rgb[o + 1] = 22; rgb[o + 2] = 80; }                       // Dim BLUE = BACK
+      }
     }
     liveRgb = rgb;
     if (!isKeepalive) {
@@ -2106,8 +2264,10 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     stopFrontPreview(false);
     activeCompassCfg = compassSectorConfig(treeMap);
     $('bCancelFront').disabled = false;
-    $('frontStatus').textContent = L('На ёлке включён 3-цветный RGB-компас (45 сек) — сделайте 1 фото с лицевой стороны…','3-color RGB compass lit on tree (45s) — take 1 photo from the front…');
-    fetch(apiBase + `/api/tree3d/scan?op=compass&c=${activeCompassCfg.centerDeg}&w=${activeCompassCfg.halfWidthDeg}&lvl=230`, {method: 'POST'})
+    $('frontStatus').textContent = activeCompassCfg.flat
+      ? L('Режим фронтальной матрицы: на ёлке включены СИНИЙ слева · КРАСНЫЙ по центру · ЗЕЛЁНЫЙ справа (45 сек) — сделайте 1 фото спереди…','Front-matrix mode: tree lit BLUE left · RED center · GREEN right (45s) — take 1 front photo…')
+      : L('На ёлке включён 3-цветный RGB-компас (45 сек) — сделайте 1 фото с лицевой стороны…','3-color RGB compass lit on tree (45s) — take 1 photo from the front…');
+    fetch(apiBase + `/api/tree3d/scan?op=compass&flat=${activeCompassCfg.flat ? 1 : 0}&c=${activeCompassCfg.centerDeg}&w=${activeCompassCfg.halfWidthDeg}&lvl=230`, {method: 'POST'})
       .then(r => { if (r.status === 401) { $('pinbar').classList.remove('hide'); toast(L('Введите PIN выше для включения компаса','Enter PIN above to start compass'), true); } })
       .catch(() => {});
   };
@@ -2173,6 +2333,14 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
       stopFrontPreview(true);
       let outMap = rotateMapYaw(treeMap, deg);
       if (frontMirror) outMap = mirrorMapX(outMap);
+      const outSurf = analyzeMapSurface(outMap);
+      if (outSurf.flatMode && outSurf.medZ < 0.08) {
+        const zShift = Math.max(0, 0.14 - outSurf.medZ);
+        outMap = {
+          ...outMap,
+          points: outMap.points.map(pt => ({ ...pt, xyz: [pt.xyz[0], pt.xyz[1], Math.round((pt.xyz[2] + zShift) * 10000) / 10000] }))
+        };
+      }
       await uploadMapToEsp(outMap);
       frontMirror = false; $('bMirrorFront').classList.remove('act');
       $('sFrontDeg').value = 0; $('vFrontDeg').textContent = '0°';
@@ -2988,15 +3156,22 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     drawCtx.setLineDash([4, 3]);
     drawCtx.beginPath(); drawCtx.moveTo(drawCv.width * 0.5, 0); drawCtx.lineTo(drawCv.width * 0.5, drawCv.height); drawCtx.stroke();
     drawCtx.restore();
-    // Subtle dots showing real physical LED positions from 3D map
+    // Subtle dots showing real physical LED positions (planar front-matrix OR 360° cylinder, matching firmware!)
     const pts = (treeMap && treeMap.points) || [];
+    const surf = analyzeMapSurface(treeMap);
+    const drawTitleEl = document.querySelector('#tab-draw h3');
+    if (drawTitleEl) {
+      drawTitleEl.textContent = surf.flatMode
+        ? L('Рисование на ёлке (фронтальная матрица · 24×16)', 'Draw on 3D Tree (front matrix · 24×16)')
+        : L('Рисование на ёлке (развёртка 360° · 24×16)', 'Draw on 3D Tree (360° wrap · 24×16)');
+    }
     if (pts.length) {
-      drawCtx.fillStyle = 'rgba(255,255,255,0.34)';
+      drawCtx.fillStyle = 'rgba(255,255,255,0.42)';
       for (const p of pts) {
         if (!p.xyz) continue;
-        const u = ((Math.atan2(p.xyz[0], p.xyz[2]) / (Math.PI * 2) + 0.5) % 1 + 1) % 1;
+        const u = mapSurfaceU(p, surf);
         const v = Math.max(0, Math.min(1, 1 - p.xyz[1]));
-        drawCtx.fillRect(u * drawCv.width - 1, v * drawCv.height - 1, 2, 2);
+        drawCtx.fillRect(u * drawCv.width - 1.5, v * drawCv.height - 1.5, 3, 3);
       }
     }
     updateFrameLabel();
@@ -3006,6 +3181,7 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     if (x < 0 || x >= DRAW_W || y < 0 || y >= DRAW_H) return;
     const fr = drawFrames[drawIdx];
     const col = drawTool === 'erase' ? [0, 0, 0] : drawColor;
+    const wrapX = !analyzeMapSurface(treeMap).flatMode;
     if (drawTool === 'fill') {
       const o0 = (y * DRAW_W + x) * 3;
       const tr = fr[o0], tg = fr[o0 + 1], tb = fr[o0 + 2];
@@ -3019,7 +3195,11 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
         if (fr[o] !== tr || fr[o + 1] !== tg || fr[o + 2] !== tb) continue;
         seen[idx] = 1;
         fr[o] = col[0]; fr[o + 1] = col[1]; fr[o + 2] = col[2];
-        stack.push([(cx + 1) % DRAW_W, cy], [(cx + DRAW_W - 1) % DRAW_W, cy]);
+        if (wrapX) stack.push([(cx + 1) % DRAW_W, cy], [(cx + DRAW_W - 1) % DRAW_W, cy]);
+        else {
+          if (cx + 1 < DRAW_W) stack.push([cx + 1, cy]);
+          if (cx > 0) stack.push([cx - 1, cy]);
+        }
         if (cy > 0) stack.push([cx, cy - 1]);
         if (cy + 1 < DRAW_H) stack.push([cx, cy + 1]);
       }
@@ -3028,7 +3208,8 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
       for (let dy = 0; dy < sz; dy++) {
         const yy = y + dy; if (yy >= DRAW_H) continue;
         for (let dx = 0; dx < sz; dx++) {
-          const xx = (x + dx) % DRAW_W;
+          const xx = wrapX ? ((x + dx) % DRAW_W) : (x + dx);
+          if (xx >= DRAW_W) continue;
           const o = (yy * DRAW_W + xx) * 3;
           fr[o] = col[0]; fr[o + 1] = col[1]; fr[o + 2] = col[2];
         }
@@ -3095,9 +3276,10 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     const fr = drawFrames[drawIdx];
     const rgb = new Uint8Array(count * 3);
     if (pts.length) {
+      const surf = analyzeMapSurface(treeMap);
       for (const p of pts) {
         if (!p.xyz || p.index < 0 || p.index >= count) continue;
-        const u = ((Math.atan2(p.xyz[0], p.xyz[2]) / (Math.PI * 2) + 0.5) % 1 + 1) % 1;
+        const u = mapSurfaceU(p, surf);
         const v = Math.max(0, Math.min(1, 1 - p.xyz[1]));
         const gx = Math.min(DRAW_W - 1, Math.floor(u * DRAW_W));
         const gy = Math.min(DRAW_H - 1, Math.round(v * (DRAW_H - 1)));

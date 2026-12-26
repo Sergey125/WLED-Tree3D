@@ -1,5 +1,13 @@
 # Changelog — WLED-Tree3D
 
+## v1.2.2 (2026-12-26)
+
+- **Automatic Front-Matrix Mode (`flatMode`) for Half-Tree / Corner-Tree Wraps**:
+  - Firmware (`Tree3D::MapStore::analyzeSurface`, exposed as `flatMode` in `/api/tree3d/info`) and Web UI (`analyzeMapSurface` / `mapSurfaceU`) now automatically detect whether the calibrated tree is a **360° wrap** or a **front-only / matrix / half-cone wrap** (`aspect >= 1.75` or `rBar >= 0.55`).
+  - **Draw 3D (`/tree#draw`), 3D GIF (`fx 53`), and Scrolling Text (`fx 122` / `fx 236`)** automatically switch to full-width planar front projection (`u = (x - minX) / (maxX - minX)`) on front-matrix trees instead of polar `atan2(x, z)` — eliminating the empty center hole and scattered edge LEDs so every LED sits at its exact real `(X, Y)` triangle position across all 24×16 cells (and disabling horizontal wrap-around in Draw 3D fill/brush).
+  - **Automatic Front-Matrix Plane & Convexity Alignment (`reconstructViews` & `alignFrontMatrix`)**: automatically straightens tilted 2-view front-matrix scans flat along `X`, faces the convex tree bulge straight toward `+Z`, and places the virtual trunk behind the sheet so all 25 3D volumetric effects also render cleanly on front-only wraps.
+  - **Front Preview & 1-Photo RGB Compass (`op=compass&flat=1`)**: on front-matrix trees, renders clean vertical stripes (**GREEN left · WHITE center · RED right** for preview; **BLUE left · RED center · GREEN right** for 1-photo auto-align & mirror detection) with zero center-top blue artifacts.
+
 ## v1.2.1 (2026-12-26)
 
 - **Major 3D Reconstruction Accuracy Fixes (`reconstructViews`)**:

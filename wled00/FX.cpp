@@ -10774,7 +10774,8 @@ static void renderTree3DCylinderBuffer(const uint32_t* buf, int cols, int rows) 
     float px = 0.0f, py = 0.0f, pz = 0.0f;
     bool mapped = true;
     tree3dMap.getCoord(uint16_t(start + i), total, px, py, pz, mapped);
-    const float u = Tree3DEffects::wrap01(Tree3DEffects::fastAtan2(px, pz) / Tree3DEffects::TAU_F + 0.5f);
+    const float az = Tree3DEffects::fastAtan2(px, pz);
+    const float u = tree3dMap.mapSurfaceU(px, pz, az);
     const float v = Tree3DEffects::clamp01((0.86f - py) / 0.72f);
     int cx = int(u * float(cols));
     if (cx < 0) cx = 0; else if (cx >= cols) cx = cols - 1;

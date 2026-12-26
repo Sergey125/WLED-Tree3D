@@ -82,6 +82,9 @@ public:
   FileHeader header{};
   std::vector<Point> points;
   bool loaded = false;
+  bool flatMode = false;
+  float flatMinX = -0.35f;
+  float flatMaxX =  0.35f;
   uint32_t revision = 0;
 
   void clear() {
@@ -89,7 +92,75 @@ public:
     points.clear();
     points.shrink_to_fit();
     loaded = false;
+    flatMode = false;
+    flatMinX = -0.35f;
+    flatMaxX =  0.35f;
     revision++;
+  }
+
+  void analyzeSurface() {
+    flatMode = false;
+    flatMinX = -0.35f;
+    flatMaxX =  0.35f;
+    if (!loaded || points.size() < 12) return;
+    float mx = 0.0f, mz = 0.0f;
+    float minX = 1e9f, maxX = -1e9f;
+    uint16_t nLo = 0;
+    for (const Point& p : points) {
+      if (!(p.flags & FLAG_MAPPED)) continue;
+      const float x = float(p.x) * INV_COORD_SCALE;
+      const float y = float(p.y) * INV_COORD_SCALE;
+      const float z = float(p.z) * INV_COORD_SCALE;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < 0.78f) { mx += x; mz += z; nLo++; }
+    }
+    if (nLo < 12 || maxX <= minX + 0.05f) return;
+    mx /= float(nLo);
+    mz /= float(nLo);
+    float cxx = 0.0f, czz = 0.0f, cxz = 0.0f, sx = 0.0f, sz = 0.0f;
+    for (const Point& p : points) {
+      if (!(p.flags & FLAG_MAPPED)) continue;
+      const float x = float(p.x) * INV_COORD_SCALE;
+      const float y = float(p.y) * INV_COORD_SCALE;
+      const float z = float(p.z) * INV_COORD_SCALE;
+      if (y < 0.78f) {
+        const float dx = x - mx, dz = z - mz;
+        cxx += dx * dx; czz += dz * dz; cxz += dx * dz;
+        const float r = sqrtf(x * x + z * z);
+        if (r > 0.02f) { sx += x / r; sz += z / r; }
+      }
+    }
+    cxx /= float(nLo); czz /= float(nLo); cxz /= float(nLo);
+    const float tr = cxx + czz;
+    const float d2 = (cxx - czz) * (cxx - czz) + 4.0f * cxz * cxz;
+    const float disc = sqrtf(d2 > 0.0f ? d2 : 0.0f);
+    const float l1 = 0.5f * (tr + disc);
+    const float l2raw = 0.5f * (tr - disc);
+    const float l2 = l2raw > 1e-6f ? l2raw : 1e-6f;
+    const float aspect = sqrtf(l1 / l2);
+    const float rBar = sqrtf(sx * sx + sz * sz) / float(nLo);
+    if (aspect >= 1.75f || rBar >= 0.55f) {
+      flatMode = true;
+      const float span = maxX - minX;
+      const float pad = (span * 0.03f > 0.02f) ? (span * 0.03f) : 0.02f;
+      flatMinX = minX - pad;
+      flatMaxX = maxX + pad;
+    }
+  }
+
+  inline float mapSurfaceU(float x, float /*z*/, float azRad) const {
+    if (flatMode) {
+      const float span = flatMaxX - flatMinX;
+      if (span <= 1e-4f) return 0.5f;
+      float u = (x - flatMinX) / span;
+      if (u < 0.0f) u = 0.0f;
+      else if (u > 1.0f) u = 1.0f;
+      return u;
+    }
+    float u = azRad / 6.2831853f + 0.5f;
+    u -= floorf(u);
+    return u;
   }
 
   bool loadBinary(const uint8_t* data, size_t len) {
@@ -116,6 +187,7 @@ public:
     header = h;
     points.swap(next);
     loaded = true;
+    analyzeSurface();
     revision++;
     return true;
   }

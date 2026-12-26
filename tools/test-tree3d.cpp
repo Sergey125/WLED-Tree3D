@@ -76,10 +76,36 @@ static void testBinaryCodec() {
 
   assert(store.loadBinary(bin.data(), bin.size()));
   assert(store.loaded);
+  assert(!store.flatMode); // 360° default cone must stay cylindrical
   assert(store.revision == 1);
   assert(store.header.count == N);
   assert(store.header.treeHeightCm == 185);
   assert(store.header.mappedCount + store.header.interpCount < N);
+
+  // Verify front-only flat matrix auto-detection and planar U projection
+  {
+    const uint16_t M = 80;
+    std::vector<uint8_t> fbin(sizeof(Tree3D::FileHeader) + M * sizeof(Tree3D::Point), 0);
+    Tree3D::FileHeader fh{};
+    fh.magic = Tree3D::FILE_MAGIC; fh.version = Tree3D::FILE_VERSION; fh.count = M; fh.treeHeightCm = 150; fh.viewCount = 2;
+    std::memcpy(fbin.data(), &fh, sizeof(fh));
+    for (uint16_t i = 0; i < M; ++i) {
+      const int row = i / 8, col = i % 8;
+      const float y = 0.06f + 0.86f * (float(row) / 9.0f);
+      const float w = 0.36f * (1.0f - 0.75f * y);
+      const float x = (float(col) / 7.0f - 0.5f) * 2.0f * w;
+      const float z = 0.14f + 0.04f * (1.0f - fabsf(x) / 0.36f);
+      Tree3D::Point p{Tree3D::quantizeCoord(x), Tree3D::quantizeCoord(y), Tree3D::quantizeCoord(z), Tree3D::FLAG_MAPPED, 2};
+      std::memcpy(fbin.data() + sizeof(fh) + i * sizeof(p), &p, sizeof(p));
+    }
+    Tree3D::MapStore fstore;
+    assert(fstore.loadBinary(fbin.data(), fbin.size()));
+    assert(fstore.flatMode);
+    const float uLeft = fstore.mapSurfaceU(-0.34f, 0.14f, 0.0f);
+    const float uMid  = fstore.mapSurfaceU( 0.00f, 0.18f, 0.0f);
+    const float uRight= fstore.mapSurfaceU( 0.34f, 0.14f, 0.0f);
+    assert(uLeft < 0.15f && uMid > 0.42f && uMid < 0.58f && uRight > 0.85f);
+  }
 
   // Round-trip serialization
   std::vector<uint8_t> re = store.serializeBinary();

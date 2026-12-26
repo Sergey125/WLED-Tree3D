@@ -273,12 +273,15 @@ static void handleTree3DScan(AsyncWebServerRequest* request) {
       else setRealtimePixel(i, 0, 0, 0, 0);
     }
   } else if (op == F("compass")) {
-    // 3-color pure RGB azimuth compass for 1-photo automatic Front + Mirror detection.
+    // 3-color pure RGB compass for 1-photo automatic Front + Mirror detection (supports 360° & front-matrix wraps).
     // Hold 45s realtimeLock so the pattern stays lit while phone opens the native Camera app.
     const float cDeg = request->hasParam(F("c")) ? request->getParam(F("c"))->value().toFloat() : 0.0f;
     float wDeg = request->hasParam(F("w")) ? request->getParam(F("w"))->value().toFloat() : 60.0f;
     if (wDeg < 12.0f) wDeg = 12.0f;
     if (wDeg > 120.0f) wDeg = 120.0f;
+    const bool useFlat = request->hasParam(F("flat"))
+      ? (request->getParam(F("flat"))->value().toInt() != 0)
+      : tree3dMap.flatMode;
     uint8_t lvl = request->hasParam(F("lvl")) ? uint8_t(request->getParam(F("lvl"))->value().toInt()) : 230u;
     if (lvl < 32u) lvl = 32u;
     realtimeLock(45000, REALTIME_MODE_GENERIC);
@@ -286,12 +289,19 @@ static void handleTree3DScan(AsyncWebServerRequest* request) {
       float x, y, z; bool mapped = false;
       tree3dMap.getCoord(i, total, x, y, z, mapped);
       if (!mapped) { setRealtimePixel(i, 0, 0, 0, 0); continue; }
-      float d = Tree3DEffects::fastAtan2(x, z) * 57.2957795f - cDeg;
-      while (d > 180.0f) d -= 360.0f;
-      while (d < -180.0f) d += 360.0f;
-      if (fabsf(d) <= wDeg) setRealtimePixel(i, lvl, 0, 0, 0);     // Sector 0: RED
-      else if (d > 0.0f)    setRealtimePixel(i, 0, lvl, 0, 0);     // Sector 1: GREEN (+az)
-      else                  setRealtimePixel(i, 0, 0, lvl, 0);     // Sector 2: BLUE (-az)
+      if (useFlat) {
+        const float u = tree3dMap.mapSurfaceU(x, z, 0.0f);
+        if (u >= 0.35f && u <= 0.65f) setRealtimePixel(i, lvl, 0, 0, 0); // Sector 0: RED center
+        else if (u > 0.65f)           setRealtimePixel(i, 0, lvl, 0, 0); // Sector 1: GREEN right (+X)
+        else                          setRealtimePixel(i, 0, 0, lvl, 0); // Sector 2: BLUE left (-X)
+      } else {
+        float d = Tree3DEffects::fastAtan2(x, z) * 57.2957795f - cDeg;
+        while (d > 180.0f) d -= 360.0f;
+        while (d < -180.0f) d += 360.0f;
+        if (fabsf(d) <= wDeg) setRealtimePixel(i, lvl, 0, 0, 0);     // Sector 0: RED
+        else if (d > 0.0f)    setRealtimePixel(i, 0, lvl, 0, 0);     // Sector 1: GREEN (+az)
+        else                  setRealtimePixel(i, 0, 0, lvl, 0);     // Sector 2: BLUE (-az)
+      }
     }
   } else if (op == F("mask")) {
     const int bit = request->hasParam(F("bit")) ? request->getParam(F("bit"))->value().toInt() : 0;
@@ -335,12 +345,13 @@ void tree3dRegisterRoutes(AsyncWebServer& server) {
     AsyncResponseStream* res = request->beginResponseStream(FPSTR(CONTENT_TYPE_JSON));
     const uint16_t total = strip.getLengthTotal();
     res->printf_P(
-      PSTR("{\"version\":1,\"tree3dEnabled\":%s,\"hasMap\":%s,\"count\":%u,\"mapped\":%u,\"interpolated\":%u,"
+      PSTR("{\"version\":1,\"tree3dEnabled\":%s,\"hasMap\":%s,\"flatMode\":%s,\"count\":%u,\"mapped\":%u,\"interpolated\":%u,"
            "\"views\":%u,\"treeHeightCm\":%u,\"medianErrorPx\":%.2f,\"maxLeds\":%u,"
            "\"stripCount\":%u,\"scanActive\":%s,\"seqActive\":%s,\"pinSet\":%s,\"pinRequired\":%s,"
            "\"treeModeFirst\":%u,\"treeModeCount\":%u}"),
       tree3dIsEnabled() ? "true" : "false",
       tree3dMap.loaded ? "true" : "false",
+      tree3dMap.flatMode ? "true" : "false",
       tree3dMap.loaded ? tree3dMap.header.count : total,
       tree3dMap.loaded ? tree3dMap.header.mappedCount : 0,
       tree3dMap.loaded ? tree3dMap.header.interpCount : 0,

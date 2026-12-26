@@ -453,7 +453,7 @@ describe('Tree3D Core JS', () => {
       }
     }
 
-    // Also test a narrow front-only matrix wrap (only ~100 deg wide!) for mirror detection
+    // Also test a narrow front-only matrix wrap (only ~100 deg wide!) + tilted concave front matrix (-28 deg like real corner tree!)
     const frontPts = [];
     for (let row = 0; row < 10; row++) {
       for (let col = 0; col < 10; col++) {
@@ -464,8 +464,11 @@ describe('Tree3D Core JS', () => {
       }
     }
     const frontMap = { count: 100, points: frontPts };
+    const surfFront = core.analyzeMapSurface(frontMap);
+    assert.strictEqual(surfFront.flatMode, true, 'Front-only arc must activate flatMode');
+    assert.strictEqual(core.analyzeMapSurface(fullMap).flatMode, false, '360 spiral must stay cylindrical');
     const cfgFront = core.compassSectorConfig(frontMap);
-    assert(cfgFront.halfWidthDeg < 45, `Expected narrower sector for front-only matrix, got ${cfgFront.halfWidthDeg}`);
+    assert(cfgFront.flat === true && cfgFront.halfWidthDeg < 45, `Expected flat front-matrix compass config, got ${JSON.stringify(cfgFront)}`);
     const sectorsFront = core.assignCompassSectors(frontMap, cfgFront);
     for (const mirror of [false, true]) {
       const photo = renderCompassPhoto(frontMap, sectorsFront, 0, mirror);
@@ -473,5 +476,24 @@ describe('Tree3D Core JS', () => {
       const sol = core.solveCompassPose(frontMap, cfgFront, stats);
       assert(sol.ok && sol.mirror === mirror, `Front-only mirror=${mirror} failed: ${JSON.stringify(sol)}`);
     }
+
+    // Test tilted (-28°) + backward-bowing (-Z) front matrix auto-alignment & flatMode UV coverage
+    const tiltedPts = frontPts.map(pt => {
+      // Center around z=0, invert convex bulge to -Z, and tilt by -28°
+      const x0 = pt.xyz[0], z0 = -(pt.xyz[2] - 0.22);
+      const a = -28 * Math.PI / 180;
+      return { index: pt.index, xyz: [x0 * Math.cos(a) - z0 * Math.sin(a), pt.xyz[1], x0 * Math.sin(a) + z0 * Math.cos(a)] };
+    });
+    const tiltedMap = { count: 100, points: tiltedPts };
+    const aligned = core.alignFrontMatrix(tiltedMap);
+    const surfAligned = core.analyzeMapSurface(aligned);
+    assert.strictEqual(surfAligned.flatMode, true, 'Aligned front matrix must stay flatMode');
+    assert(surfAligned.medZ >= 0.12, 'Aligned front matrix must sit forward in +Z: ' + surfAligned.medZ);
+    // Verify U coordinates span smoothly across center (no giant hole in middle!)
+    const midColCount = aligned.points.filter(p => {
+      const u = core.mapSurfaceU(p, surfAligned);
+      return u >= 0.40 && u <= 0.60;
+    }).length;
+    assert(midColCount >= 18, 'Expected >=18 front-center LEDs filling center columns, got ' + midColCount);
   });
 });
