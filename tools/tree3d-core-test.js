@@ -14,7 +14,7 @@ assert(coreMatch, 'Missing #tree3d-core script block in wled00/data/tree3d.htm')
 
 const core = vm.createContext({
   Math, Number, Array, Object, Map, Set, Int32Array, Uint8Array, Uint16Array, Float32Array,
-  ArrayBuffer, DataView, Error, parseInt
+  ArrayBuffer, DataView, Error, parseInt, btoa, atob
 });
 vm.runInContext(coreMatch[1] + '\nObject.assign(globalThis, { PatternDecoder, MusicLevels });', core);
 
@@ -290,5 +290,79 @@ describe('Tree3D Core JS', () => {
         assert.strictEqual(out[i * 4 + 2], src[i * 3 + 2], `Frame ${fi} px ${i} B`);
       }
     });
+  });
+
+  it('decodes color-agnostic white/swapped-RGB masks, auto top/base, white sync, base64url, and front rotation', () => {
+    const W = 200, H = 300, count = 40, bits = 6;
+    const dark = new Uint8Array(W * H * 4);
+    for (let i = 0; i < dark.length; i += 4) { dark[i] = 18; dark[i + 1] = 16; dark[i + 2] = 14; dark[i + 3] = 255; }
+    const truth = [];
+    for (let i = 0; i < count; i++) {
+      const y = 30 + (H - 60) * (i / (count - 1));
+      const x = W / 2 + Math.sin(i * 0.7) * (20 + 45 * (i / (count - 1)));
+      truth.push([x, y]);
+    }
+    const paint = (maskFn, rgb) => {
+      const fr = new Uint8Array(dark);
+      for (let i = 0; i < count; i++) {
+        if (!maskFn(i)) continue;
+        const cx = Math.round(truth[i][0]), cy = Math.round(truth[i][1]);
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const o = ((cy + dy) * W + (cx + dx)) * 4;
+          fr[o] = rgb[0]; fr[o + 1] = rgb[1]; fr[o + 2] = rgb[2];
+        }
+      }
+      return fr;
+    };
+    const dec = new core.PatternDecoder(dark, W, H, count, -1);
+    const ver = new core.PatternDecoder(dark, W, H, count, -1);
+    // Test with pure white AND swapped-red masks — color-agnostic decoder handles both!
+    for (let b = 0; b < bits; b++) {
+      dec.add(b, paint(i => ((i >> b) & 1) === 1, [240, 240, 240]), paint(i => ((i >> b) & 1) === 0, [240, 240, 240]));
+    }
+    for (let c = 0; c < 4; c++) {
+      ver.add(c, paint(i => ((core.ledChecksum(i) >> c) & 1) === 1, [240, 30, 30]), paint(i => ((core.ledChecksum(i) >> c) & 1) === 0, [240, 30, 30]));
+    }
+    const cands = dec.candidates(ver);
+    const [top, base] = core.autoTopBase(cands, W, H);
+    assert(top[1] < 50 && base[1] > 250 && Math.abs(top[0] - W / 2) < 25, `Bad autoTopBase: ${top} / ${base}`);
+    const pts = core.selectNearby(cands, top, base, 0.25);
+    assert(Object.keys(pts).length >= 36, 'Expected >=36 decoded LEDs, got ' + Object.keys(pts).length);
+
+    // Test white beacon v2 sync detection (+ 2 color-probe slots before end pulse)
+    const slotSec = 0.22, nMasks = 2 * (bits + 4);
+    const samples = [];
+    for (let t = 0; t < 9.0; t += 0.04) {
+      const slot = Math.floor((t - 0.5) / slotSec);
+      let score = 2;
+      if (slot === 3 || slot === 4 || slot === 6 + nMasks + 3) score = 95;
+      else if (slot >= 6 && slot < 6 + nMasks + 2) score = 38;
+      samples.push({ t, score });
+    }
+    const sync = core.findWhiteSyncPair(samples, slotSec, bits);
+    assert(sync && sync.proto === 2, 'White beacon v2 sync not detected');
+    assert(Math.abs(sync.tDark - (0.5 + 5.5 * slotSec)) < 0.08);
+
+    // Exhaustive test of ALL 36 (curOrder, trueOrder) RGB color-order permutations!
+    const wire = [[1,0,2],[0,1,2],[2,0,1],[0,2,1],[2,1,0],[1,2,0]];
+    for (let cur = 0; cur < 6; cur++) {
+      for (let tru = 0; tru < 6; tru++) {
+        // When WLED sends logical R(0) or G(1) with curOrder, wire slot pos has wire[cur][pos] == L, physical LED lights wire[tru][pos]
+        const posR = wire[cur].indexOf(0), posG = wire[cur].indexOf(1);
+        const seenR = wire[tru][posR], seenG = wire[tru][posG];
+        assert.strictEqual(core.solveColorOrder(cur, seenR, seenG), tru, `cur=${cur} tru=${tru}`);
+      }
+    }
+    const pr = new Uint8Array(dark);
+    for (let i = 0; i < 40; i++) pr[i * 4 + 1] = 240; // physical green flashed when Red requested
+    assert.strictEqual(core.detectDominantChannel(dark, pr), 1);
+
+    // Test Base64URL TR3D round-trip + yaw rotation
+    const map = { count: 2, points: [{ index: 0, xyz: [0.2, 0.5, 0.0], views: 3, interpolated: false }, { index: 1, xyz: [0.0, 0.9, 0.1], views: 3, interpolated: false }] };
+    const rot = core.rotateMapYaw(map, 90);
+    assert(Math.abs(rot.points[0].xyz[0]) < 1e-3 && Math.abs(rot.points[0].xyz[2] - 0.2) < 1e-3);
+    const bin = core.encodeTR3D(rot);
+    const back = core.base64UrlToBytes(core.bytesToBase64Url(bin));
+    assert.deepStrictEqual(Array.from(back), Array.from(bin));
   });
 });

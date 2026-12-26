@@ -28,31 +28,44 @@ static void tree3dRenderSeqSlot(uint8_t slot) {
   const uint16_t total = s_seq.totalLeds;
   const uint8_t lvl = s_seq.level;
   const uint8_t bits = s_seq.indexBits;
-  const uint8_t greenEnd = uint8_t(3u + 2u * bits);
-  const uint8_t redEnd = uint8_t(greenEnd + 8u);
-  const uint8_t blueEndSlot = uint8_t(redEnd + 1u);
+  // Color-agnostic White Optical Beacon + RGB Color-Order Probe:
+  //   0..2             : Long dark pause (3 slots)
+  //   3..4             : Wide ALL-ON white start sync (2 slots)
+  //   5                : Dark ambient baseline (1 slot)
+  //   6 .. 6+2*bits-1  : White complementary binary index masks (bit=1, bit=0)
+  //   6+2*bits .. +7   : White complementary 4-bit XOR checksum masks
+  //   chkEnd           : ALL-ON Red probe (lvl, 0, 0) for automatic color-order check
+  //   chkEnd + 1       : ALL-ON Green probe (0, lvl, 0) for automatic color-order check
+  //   chkEnd + 2       : Dark separator (1 slot)
+  //   chkEnd + 3       : ALL-ON white end sync (1 slot)
+  const uint8_t idxStart = 6u;
+  const uint8_t chkStart = uint8_t(idxStart + 2u * bits);
+  const uint8_t chkEnd = uint8_t(chkStart + 8u);
+  const uint8_t endPulseSlot = uint8_t(chkEnd + 3u);
 
-  if (slot == 1u || slot == blueEndSlot) {
-    // Blue optical sync flash (start & end of each calibration cycle)
-    for (uint16_t i = 0; i < total; ++i) setRealtimePixel(i, 0, 0, lvl, 0);
-  } else if (slot >= 3u && slot < greenEnd) {
-    const uint8_t rel = uint8_t(slot - 3u);
+  if (slot == 3u || slot == 4u || slot == endPulseSlot) {
+    for (uint16_t i = 0; i < total; ++i) setRealtimePixel(i, lvl, lvl, lvl, 0);
+  } else if (slot >= idxStart && slot < chkStart) {
+    const uint8_t rel = uint8_t(slot - idxStart);
     const uint16_t bitMask = uint16_t(1u << (rel >> 1));
     const bool wantOne = (rel & 1u) == 0u;
     for (uint16_t i = 0; i < total; ++i) {
       const bool lit = ((i & bitMask) != 0u) == wantOne;
-      setRealtimePixel(i, 0, lit ? lvl : 0, 0, 0);
+      setRealtimePixel(i, lit ? lvl : 0, lit ? lvl : 0, lit ? lvl : 0, 0);
     }
-  } else if (slot >= greenEnd && slot < redEnd) {
-    const uint8_t rel = uint8_t(slot - greenEnd);
+  } else if (slot >= chkStart && slot < chkEnd) {
+    const uint8_t rel = uint8_t(slot - chkStart);
     const uint8_t bitMask = uint8_t(1u << (rel >> 1));
     const bool wantOne = (rel & 1u) == 0u;
     for (uint16_t i = 0; i < total; ++i) {
       const bool lit = ((Tree3D::ledChecksum(i) & bitMask) != 0u) == wantOne;
-      setRealtimePixel(i, lit ? lvl : 0, 0, 0, 0);
+      setRealtimePixel(i, lit ? lvl : 0, lit ? lvl : 0, lit ? lvl : 0, 0);
     }
+  } else if (slot == chkEnd) {
+    for (uint16_t i = 0; i < total; ++i) setRealtimePixel(i, lvl, 0, 0, 0);
+  } else if (slot == uint8_t(chkEnd + 1u)) {
+    for (uint16_t i = 0; i < total; ++i) setRealtimePixel(i, 0, lvl, 0, 0);
   } else {
-    // Dark / separator slots (0, 2, redEnd, blueEndSlot+1)
     for (uint16_t i = 0; i < total; ++i) setRealtimePixel(i, 0, 0, 0, 0);
   }
   strip.show();
@@ -192,18 +205,18 @@ static void handleTree3DScan(AsyncWebServerRequest* request) {
       request->send(400, FPSTR(CONTENT_TYPE_JSON), F("{\"error\":\"Strip has 0 LEDs\"}"));
       return;
     }
-    uint16_t slotMs = request->hasParam(F("ms")) ? uint16_t(request->getParam(F("ms"))->value().toInt()) : 260u;
+    uint16_t slotMs = request->hasParam(F("ms")) ? uint16_t(request->getParam(F("ms"))->value().toInt()) : 220u;
     if (slotMs < 140u) slotMs = 140u;
     if (slotMs > 600u) slotMs = 600u;
     uint8_t lvl = request->hasParam(F("lvl")) ? uint8_t(request->getParam(F("lvl"))->value().toInt()) : 190u;
     if (lvl < 24u) lvl = 24u;
-    uint8_t loops = request->hasParam(F("loops")) ? uint8_t(request->getParam(F("loops"))->value().toInt()) : 8u;
+    uint8_t loops = request->hasParam(F("loops")) ? uint8_t(request->getParam(F("loops"))->value().toInt()) : 50u;
     if (loops < 1u) loops = 1u;
-    if (loops > 20u) loops = 20u;
+    if (loops > 100u) loops = 100u;
 
     uint8_t bits = 1u;
     while ((1u << bits) < total && bits < 12u) bits++;
-    const uint8_t totalSlots = uint8_t(2u * (bits + 4u) + 6u);
+    const uint8_t totalSlots = uint8_t(2u * (bits + 4u) + 10u);
 
     realtimeLock(4000, REALTIME_MODE_GENERIC);
     if (realtimeOverride) {
@@ -223,10 +236,10 @@ static void handleTree3DScan(AsyncWebServerRequest* request) {
 
     AsyncResponseStream* res = request->beginResponseStream(FPSTR(CONTENT_TYPE_JSON));
     res->printf_P(
-      PSTR("{\"ok\":true,\"seqActive\":true,\"count\":%u,\"indexBits\":%u,\"totalSlots\":%u,"
+      PSTR("{\"ok\":true,\"proto\":2,\"seqActive\":true,\"count\":%u,\"indexBits\":%u,\"totalSlots\":%u,"
            "\"slotMs\":%u,\"syncSpanMs\":%lu,\"cycleMs\":%lu,\"loops\":%u}"),
       total, bits, totalSlots, slotMs,
-      (unsigned long)(uint32_t(totalSlots - 3u) * slotMs),
+      (unsigned long)(uint32_t(2u * (bits + 4u) + 6u) * slotMs),
       (unsigned long)(uint32_t(totalSlots) * slotMs),
       loops
     );
@@ -481,5 +494,68 @@ void tree3dRegisterRoutes(AsyncWebServer& server) {
   );
 
   server.on(F("/api/tree3d/scan"), HTTP_POST, handleTree3DScan);
+
+  static const char* const kOrderNames[6] = {"GRB", "RGB", "BRG", "RBG", "BGR", "GBR"};
+  static const uint8_t kOrderWire[6][3] = {
+    {1, 0, 2}, {0, 1, 2}, {2, 0, 1}, {0, 2, 1}, {2, 1, 0}, {1, 2, 0}
+  };
+  auto solveOrder = [](uint8_t curOrder, int seenR, int seenG) -> uint8_t {
+    curOrder &= 0x0Fu;
+    if (curOrder > COL_ORDER_MAX) curOrder = COL_ORDER_GRB;
+    if (seenR < 0 || seenR > 2 || seenG < 0 || seenG > 2 || seenR == seenG) return curOrder;
+    const uint8_t S[3] = {uint8_t(seenR), uint8_t(seenG), uint8_t(3 - seenR - seenG)};
+    const uint8_t phys[3] = {
+      S[kOrderWire[curOrder][0]],
+      S[kOrderWire[curOrder][1]],
+      S[kOrderWire[curOrder][2]]
+    };
+    for (uint8_t o = 0; o <= COL_ORDER_MAX; ++o) {
+      if (kOrderWire[o][0] == phys[0] && kOrderWire[o][1] == phys[1] && kOrderWire[o][2] == phys[2]) return o;
+    }
+    return curOrder;
+  };
+
+  // GET /api/tree3d/colororder?r=<0..2>&g=<0..2> — read-only check before prompting user to change color order
+  server.on(F("/api/tree3d/colororder"), HTTP_GET, [solveOrder](AsyncWebServerRequest* request) {
+    Bus* b0 = BusManager::getBus(0);
+    const uint8_t cur = b0 ? (b0->getColorOrder() & 0x0Fu) : COL_ORDER_GRB;
+    const int sr = request->hasParam(F("r")) ? request->getParam(F("r"))->value().toInt() : -1;
+    const int sg = request->hasParam(F("g")) ? request->getParam(F("g"))->value().toInt() : -1;
+    const uint8_t sug = solveOrder(cur, sr, sg);
+    AsyncResponseStream* res = request->beginResponseStream(FPSTR(CONTENT_TYPE_JSON));
+    res->printf_P(
+      PSTR("{\"currentOrder\":%u,\"currentName\":\"%s\",\"suggestedOrder\":%u,\"suggestedName\":\"%s\",\"needsChange\":%s}"),
+      cur, kOrderNames[cur <= COL_ORDER_MAX ? cur : 0],
+      sug, kOrderNames[sug <= COL_ORDER_MAX ? sug : 0],
+      (sug != cur) ? "true" : "false"
+    );
+    request->send(res);
+  });
+
+  // POST /api/tree3d/colororder?order=<0..5> — applies user-confirmed LED color order and saves cfg.json
+  server.on(F("/api/tree3d/colororder"), HTTP_POST, [](AsyncWebServerRequest* request) {
+    if (tree3dPinLocked()) {
+      request->send(401, FPSTR(CONTENT_TYPE_JSON), F("{\"error\":\"PIN required\"}"));
+      return;
+    }
+    if (!request->hasParam(F("order"))) {
+      request->send(400, FPSTR(CONTENT_TYPE_JSON), F("{\"error\":\"Missing order\"}"));
+      return;
+    }
+    const int ord = request->getParam(F("order"))->value().toInt();
+    if (ord < 0 || ord > COL_ORDER_MAX) {
+      request->send(400, FPSTR(CONTENT_TYPE_JSON), F("{\"error\":\"Invalid color order\"}"));
+      return;
+    }
+    const uint8_t nBusses = BusManager::getNumBusses();
+    for (uint8_t i = 0; i < nBusses; ++i) {
+      Bus* bus = BusManager::getBus(i);
+      if (bus) bus->setColorOrder((bus->getColorOrder() & 0xF0u) | uint8_t(ord));
+    }
+    configNeedsWrite = true;
+    AsyncResponseStream* res = request->beginResponseStream(FPSTR(CONTENT_TYPE_JSON));
+    res->printf_P(PSTR("{\"ok\":true,\"order\":%u,\"name\":\"%s\"}"), unsigned(ord), kOrderNames[ord]);
+    request->send(res);
+  });
 }
 // AI: end

@@ -171,6 +171,7 @@ audio{width:100%;margin-top:6px;border-radius:12px}
       </div>
       <div class="row">
         <button class="btn ok" id="bMakePl" data-i="makePl">Создать новогодний 3D-плейлист</button>
+        <button class="btn" id="bSetFront" data-i="setFront">Сделать эту сторону передом</button>
         <a class="btn" id="lPf" href="/pixelforge.htm" data-i="btnPf">Загрузить GIF / Текст (PixelForge)</a>
       </div>
       <div class="note" id="mapMeta">—</div>
@@ -216,40 +217,52 @@ audio{width:100%;margin-top:6px;border-radius:12px}
     </div>
   </section>
 
-  <!-- TAB 2: CAMERA 3D SCANNER -->
+  <!-- TAB 2: LIVE ONLINE CAMERA & VIDEO 3D SCANNER -->
   <section id="tab-scan" class="hide">
-    <div class="sec">
-      <h3 data-i="vidTitle">1. Видео-сканер (работает без HTTPS прямо с телефона)</h3>
-      <div class="note" data-i="vidHelp">1) Запустите световой цикл на ёлке · 2) Снимите 10–12 сек видео неподвижно (2 синие вспышки) · 3) Отметьте верхушку и основание и нажмите «Распознать ракурс». Повторите с 2–6 сторон.</div>
+    <div class="sec" id="httpLaunchSec">
+      <h3 data-i="onlineTitle">1. Онлайн-сканер (живая камера, без файлов)</h3>
+      <div class="note" data-i="onlineHelp">Контроллер включит белый световой маяк (работает с любым порядком цветов RGB/GRB), а телефон сразу откроет живую камеру по HTTPS — просто наведите на ёлку с 2–4 сторон (~6 сек на сторону), макушка определится автоматически!</div>
       <div class="row">
-        <button class="btn ok" id="bSeqStart" data-i="seqStart">1. Запустить цикл на ёлке</button>
-        <button class="btn err" id="bSeqStop" disabled data-i="seqStop">Стоп цикл</button>
-        <label class="btn act" style="cursor:pointer"><span data-i="pickVid">2. Снять / выбрать видео</span><input id="fScanVid" type="file" accept="video/*" capture="environment" class="hide"></label>
+        <button class="btn ok" id="bStartOnline" style="font-size:15px;padding:11px 20px" data-i="startOnline">Запустить онлайн-сканер (живая камера)</button>
       </div>
       <div class="row">
+        <a class="btn act hide" id="aOnlineLink" target="_blank" rel="noopener" data-i="openCamNow">Открыть живую камеру (HTTPS)</a>
+        <button class="btn sm" id="bSeqStart" data-i="seqStart">Только маяк на ёлке</button>
+        <button class="btn sm err" id="bSeqStop" disabled data-i="seqStop">Стоп маяк</button>
+      </div>
+    </div>
+
+    <div class="sec hide" id="liveCamSec">
+      <h3 data-i="camTitle">1. Живой онлайн-сканер камеры (автомакушка)</h3>
+      <div class="note" data-i="camHelp">Наведите камеру на мигающую ёлку вертикально (верх экрана = макушка) и нажмите «Захватить ракурс» — камера сама поймает белый старт маяка (~6 сек на сторону). Повторите с 2–4 сторон.</div>
+      <div class="row">
+        <button class="btn ok" id="bCam" data-i="camStart">Включить камеру</button>
+        <button class="btn" id="bCamFlip" disabled data-i="camFlip">Сменить камеру</button>
+        <button class="btn ok" id="bLiveCapture" disabled style="font-size:15px;padding:10px 18px" data-i="liveCap">Захватить ракурс (~6 сек)</button>
+        <button class="btn err" id="bStopScan" disabled data-i="stop">Стоп</button>
+      </div>
+      <div class="row">
+        <label class="fld"><span data-i="ledCntLbl">Диодов:</span><input id="scanCountInp" type="number" min="12" max="2048" value="100"></label>
+        <label class="fld"><span data-i="slotMs">Слот (мс):</span><input id="seqSlotMs" type="number" min="140" max="500" value="220"></label>
         <label class="fld"><span data-i="scanBri">Яркость:</span><input id="scanLvl" type="number" min="24" max="255" value="190"></label>
-        <label class="fld"><span data-i="slotMs">Слот (мс):</span><input id="seqSlotMs" type="number" min="160" max="500" value="260"></label>
-        <button class="btn sm" id="bTestGreen" data-i="testGreen">Тест зелёным</button>
-        <button class="btn sm" id="bResetMarks" disabled data-i="resetMarks">Сброс меток</button>
       </div>
       <div class="stage hide" id="stage">
         <video id="camVid" playsinline muted></video>
         <canvas id="camOv"></canvas>
       </div>
-      <div class="row">
-        <button class="btn ok" id="bDecVid" disabled data-i="decVid">3. Распознать ракурс из видео</button>
-        <button class="btn err" id="bStopScan" disabled data-i="stop">Стоп</button>
-      </div>
       <progress id="scanProg" max="1" value="0"></progress>
-      <div class="note" id="scanStatus" data-i="scanIdle">Нажмите «1. Запустить цикл на ёлке», затем снимите короткое видео камерой телефона (работает по обычному HTTP).</div>
+      <div class="note" id="scanStatus" data-i="scanIdle">Включите камеру, наведите на ёлку и нажмите «Захватить ракурс» (отмечать макушку вручную не нужно).</div>
+      <div class="row">
+        <button class="btn sm" id="bResetMarks" disabled data-i="resetMarks">Сброс ручных меток</button>
+      </div>
     </div>
 
     <div class="sec">
-      <h3 data-i="buildTitle">2. Сборка 3D-карты в браузере</h3>
+      <h3 data-i="buildTitle">2. Сборка 3D-карты и сохранение в ёлку</h3>
       <div class="vlist" id="viewList"></div>
       <div class="row">
         <label class="fld"><span data-i="treeH">Высота ёлки (см):</span><input id="treeH" type="number" min="30" max="1000" value="180"></label>
-        <label class="fld"><span data-i="maxSp">Макс. шаг LED (см):</span><input id="maxSp" type="number" min="4" max="80" value="20"></label>
+        <label class="fld"><span data-i="maxSp">Макс. шаг LED (см):</span><input id="maxSp" type="number" min="4" max="80" value="25"></label>
         <label class="fld"><input id="interpChk" type="checkbox" checked><span data-i="interp">Интерполировать пропуски</span></label>
       </div>
       <div class="row">
@@ -262,24 +275,23 @@ audio{width:100%;margin-top:6px;border-radius:12px}
       </div>
     </div>
 
-    <div class="sec hide" id="liveCamSec">
-      <h3 data-i="camTitle">Дополнительно: живая камера (HTTPS / localhost)</h3>
-      <div class="row">
-        <button class="btn" id="bCam" data-i="camStart">Включить живую камеру</button>
-        <button class="btn" id="bCamFlip" disabled data-i="camFlip">Сменить камеру</button>
-        <a class="btn sm hide" id="httpsLink" target="_blank" rel="noopener" data-i="openHttps">Открыть HTTPS-студию</a>
+    <details class="sec" style="text-align:left">
+      <summary style="cursor:pointer;font-weight:600;text-align:center" data-i="vidFallback">Резерв: распознать из видеофайла (если нет HTTPS)</summary>
+      <div style="text-align:center;margin-top:8px">
+        <div class="note" data-i="vidHelp">Запустите маяк на ёлке, снимите ~9 сек видео неподвижно и выберите файл — макушка и цвет определятся автоматически.</div>
+        <div class="row">
+          <label class="btn sm act" style="cursor:pointer"><span data-i="pickVid">Выбрать / снять видео</span><input id="fScanVid" type="file" accept="video/*" capture="environment" class="hide"></label>
+          <button class="btn sm ok" id="bDecVid" disabled data-i="decVid">Распознать видео</button>
+          <button class="btn sm" id="bTestGreen" data-i="testGreen">Тест белым</button>
+        </div>
+        <div class="stage hide" id="vidStage">
+          <video id="vidEl" playsinline muted></video>
+          <canvas id="vidOv"></canvas>
+        </div>
+        <progress id="vidProg" max="1" value="0"></progress>
+        <div class="note" id="vidStatus"></div>
       </div>
-      <div class="row">
-        <label class="fld"><span data-i="mode">Режим:</span>
-          <select id="scanMode">
-            <option value="binary" data-i="modeBin">Бинарные маски (быстро)</option>
-            <option value="single" data-i="modeOne">По одному LED (точно)</option>
-          </select>
-        </label>
-        <label class="fld"><span data-i="scanDelay">Пауза (мс):</span><input id="scanDly" type="number" min="60" max="900" value="160"></label>
-        <button class="btn ok sm" id="bScan" disabled data-i="scanStart">Снять ракурс</button>
-      </div>
-    </div>
+    </details>
   </section>
 
   <!-- TAB 3: MUSIC VISUALIZER -->
@@ -371,6 +383,10 @@ function ledChecksum(index) {
 }
 
 function colorSignal(data, offset, channel) {
+  if (channel < 0) {
+    const r = data[offset], g = data[offset + 1], b = data[offset + 2];
+    return r > g ? (r > b ? r : b) : (g > b ? g : b);
+  }
   return 3 * data[offset + channel] - data[offset] - data[offset + 1] - data[offset + 2];
 }
 
@@ -399,11 +415,17 @@ class PatternDecoder {
   }
   candidates(verif) {
     const {width, height, count, codes, weakest, strongest} = this;
+    const lumaMode = this.channel < 0;
     const out = Array.from({length: count}, () => []);
     const valid = new Uint8Array(codes.length);
     const queue = new Int32Array(codes.length);
+    const minStrong = lumaMode ? 26 : 32;
+    const minWeak = lumaMode ? 12 : 16;
+    const weakFrac = lumaMode ? 0.20 : 0.24;
+    const maxSzFrac = lumaMode ? 0.005 : 0.002;
+    const minSz = lumaMode ? 1 : 2;
     for (let i = 0; i < valid.length; i++) {
-      if (codes[i] < count && strongest[i] >= 32 && weakest[i] >= Math.max(16, 0.24 * strongest[i])) valid[i] = 1;
+      if (codes[i] < count && strongest[i] >= minStrong && weakest[i] >= Math.max(minWeak, weakFrac * strongest[i])) valid[i] = 1;
     }
     for (let s = 0; s < valid.length; s++) {
       if (!valid[s]) continue;
@@ -415,7 +437,7 @@ class PatternDecoder {
         const i = queue[h], x = i % width, y = (i - x) / width, w = weakest[i];
         mass += w; sx += x * w; sy += y * w; if (w > peak) peak = w;
         const rp = verif.strongest[i], rw = verif.weakest[i];
-        if (rp >= 24 && rw >= Math.max(12, 0.23 * rp)) {
+        if (rp >= (lumaMode ? 20 : 24) && rw >= Math.max(lumaMode ? 10 : 12, (lumaMode ? 0.18 : 0.23) * rp)) {
           if (verif.codes[i] === chk) ok += w; else bad += w;
         }
         if (x > 0) enq(i - 1);
@@ -423,12 +445,35 @@ class PatternDecoder {
         if (y > 0) enq(i - width);
         if (y + 1 < height) enq(i + width);
       }
-      if (sz >= 2 && sz <= codes.length * 0.002 && ok >= 0.15 * mass && ok > bad) {
+      if (sz >= minSz && sz <= codes.length * maxSzFrac && ok >= 0.15 * mass && ok > bad) {
         out[idx].push({x: sx / mass, y: sy / mass, quality: peak + Math.min(sz, 24)});
       }
     }
     return out.map(b => b.sort((a, c) => c.quality - a.quality).slice(0, 5));
   }
+}
+
+function autoTopBase(candidatesOrPts, w, h) {
+  const pts = [];
+  if (Array.isArray(candidatesOrPts)) {
+    for (let i = 0; i < candidatesOrPts.length; i++) {
+      if (candidatesOrPts[i] && candidatesOrPts[i].length) pts.push([candidatesOrPts[i][0].x, candidatesOrPts[i][0].y]);
+    }
+  } else if (candidatesOrPts && typeof candidatesOrPts === 'object') {
+    for (const k of Object.keys(candidatesOrPts)) {
+      const p = candidatesOrPts[k];
+      if (Array.isArray(p) && p.length >= 2) pts.push([p[0], p[1]]);
+    }
+  }
+  if (pts.length < 4) return [[Math.round(w * 0.5), Math.round(h * 0.1)], [Math.round(w * 0.5), Math.round(h * 0.9)]];
+  const xs = pts.map(p => p[0]).sort((a, b) => a - b);
+  const ys = pts.map(p => p[1]).sort((a, b) => a - b);
+  const q = (arr, p) => arr[Math.max(0, Math.min(arr.length - 1, Math.round(p * (arr.length - 1))))];
+  const cx = Math.round(q(xs, 0.5));
+  const topY = Math.round(q(ys, 0.02));
+  const botY = Math.round(q(ys, 0.98));
+  if (botY - topY < 20) return [[cx, Math.round(h * 0.1)], [cx, Math.round(h * 0.9)]];
+  return [[cx, topY], [cx, botY]];
 }
 
 function selectNearby(candidates, top, base, stepOverHeight = 0.09) {
@@ -1133,6 +1178,114 @@ function findBlueSyncPair(samples, expectedSpanSec) {
   return best;
 }
 
+function findWhiteSyncPair(samples, slotSec, bits) {
+  if (!Array.isArray(samples) || samples.length < 12 || !(slotSec > 0.08)) return null;
+  const vals = samples.map(s => s.score);
+  const lo = quantile(vals, 0.08), hi = quantile(vals, 0.99);
+  if (hi - lo < 2) return null;
+  const thr = lo + 0.52 * (hi - lo);
+  const pulses = [];
+  let i = 0;
+  while (i < samples.length) {
+    if (samples[i].score < thr) { i++; continue; }
+    let j = i, peak = 0, wSum = 0, tSum = 0;
+    while (j < samples.length && samples[j].score >= thr) {
+      const w = Math.max(0.01, samples[j].score - lo);
+      if (samples[j].score > peak) peak = samples[j].score;
+      wSum += w; tSum += samples[j].t * w;
+      j++;
+    }
+    pulses.push({t0: samples[i].t, t1: samples[j - 1].t, tMid: tSum / wSum, peak, dur: samples[j - 1].t - samples[i].t});
+    i = j;
+  }
+  const nMasks = 2 * (bits + 4);
+  const expV2 = (nMasks + 4.5) * slotSec; // t1 of wide start (slot 4 end) to tMid of end pulse (slot 6+nMasks+3)
+  const expV1 = (nMasks + 3.0) * slotSec; // legacy blue-sync center-to-center
+  let best = null, bestSc = -1;
+  for (let a = 0; a < pulses.length; a++) {
+    for (let b = a + 1; b < pulses.length; b++) {
+      const dtV2 = pulses[b].tMid - pulses[a].t1;
+      const errV2 = Math.abs(dtV2 - expV2) / expV2;
+      if (errV2 <= 0.16 && pulses[a].dur >= 0.7 * slotSec) {
+        const sc = (pulses[a].peak + pulses[b].peak) / (1 + 8 * errV2) * 1.25;
+        if (sc > bestSc) {
+          bestSc = sc;
+          const realSlot = dtV2 / (nMasks + 4.5);
+          best = {tDark: pulses[a].t1 + 0.5 * realSlot, tMask0: pulses[a].t1 + 1.5 * realSlot, slotSec: realSlot, proto: 2};
+        }
+      }
+      const dtV1 = pulses[b].tMid - pulses[a].tMid;
+      const errV1 = Math.abs(dtV1 - expV1) / expV1;
+      if (errV1 <= 0.14) {
+        const sc = (pulses[a].peak + pulses[b].peak) / (1 + 8 * errV1);
+        if (sc > bestSc) {
+          bestSc = sc;
+          const realSlot = dtV1 / (nMasks + 3.0);
+          best = {tDark: pulses[a].tMid + 1.0 * realSlot, tMask0: pulses[a].tMid + 2.0 * realSlot, slotSec: realSlot, proto: 1};
+        }
+      }
+    }
+  }
+  return best;
+}
+
+function detectDominantChannel(dark, probe) {
+  if (!dark || !probe || dark.length !== probe.length) return -1;
+  let dR = 0, dG = 0, dB = 0;
+  for (let o = 0; o < probe.length; o += 4) {
+    const r = probe[o] - dark[o], g = probe[o + 1] - dark[o + 1], b = probe[o + 2] - dark[o + 2];
+    if (r > 18) dR += r;
+    if (g > 18) dG += g;
+    if (b > 18) dB += b;
+  }
+  const arr = [[0, dR], [1, dG], [2, dB]].sort((a, b) => b[1] - a[1]);
+  if (arr[0][1] < 200 || arr[0][1] < arr[1][1] * 1.22) return -1;
+  return arr[0][0];
+}
+
+function solveColorOrder(curOrder, seenR, seenG) {
+  const wire = [[1,0,2],[0,1,2],[2,0,1],[0,2,1],[2,1,0],[1,2,0]];
+  curOrder = curOrder & 15;
+  if (curOrder < 0 || curOrder > 5) curOrder = 0;
+  if (seenR < 0 || seenR > 2 || seenG < 0 || seenG > 2 || seenR === seenG) return curOrder;
+  const S = [seenR, seenG, 3 - seenR - seenG];
+  const phys = [S[wire[curOrder][0]], S[wire[curOrder][1]], S[wire[curOrder][2]]];
+  for (let o = 0; o < 6; o++) {
+    if (wire[o][0] === phys[0] && wire[o][1] === phys[1] && wire[o][2] === phys[2]) return o;
+  }
+  return curOrder;
+}
+
+function bytesToBase64Url(u8) {
+  let bin = '';
+  for (let i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function base64UrlToBytes(str) {
+  const pad = str.replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(pad + '==='.slice((pad.length + 3) % 4));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function rotateMapYaw(map, deg) {
+  if (!map || !Array.isArray(map.points) || !deg) return map;
+  const rad = deg * Math.PI / 180, c = Math.cos(rad), s = Math.sin(rad);
+  return {
+    ...map,
+    points: map.points.map(pt => ({
+      ...pt,
+      xyz: [
+        Math.round((pt.xyz[0] * c - pt.xyz[2] * s) * 10000) / 10000,
+        pt.xyz[1],
+        Math.round((pt.xyz[0] * s + pt.xyz[2] * c) * 10000) / 10000
+      ]
+    }))
+  };
+}
+
 function encodeTreeGif(frames, w, h, delayCs = 25) {
   const nPx = w * h;
   if (!frames || !frames.length || w <= 0 || h <= 0) throw new Error('Empty GIF frames');
@@ -1247,7 +1400,7 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     back:'WLED',tMap:'3D Map',tDraw:'Draw',tScan:'Scanner',tMusic:'Music',tInfo:'Info',pwr:'Power',ctrl:'WLED Host:',
     connect:'Connect',spin:'Auto-spin',mapHint:'Drag to rotate · tap a dot to flash that physical LED on the tree',
     fxTitle:'Built-in 3D Effects',bri:'Brightness',spd:'Speed',int:'Intensity',mapFileTitle:'3D Map & Playlist',
-    impMap:'Upload map.json',expMap:'Download map.json',delMap:'Reset Map',makePl:'Create Holiday 3D Playlist',btnPf:'Upload GIF / Photo (PixelForge)',
+    impMap:'Upload map.json',expMap:'Download map.json',delMap:'Reset Map',makePl:'Create Holiday 3D Playlist',setFront:'Set Current Side as Front',btnPf:'Upload GIF / Photo (PixelForge)',
     drawTitle:'Draw on 3D Tree (360° wrap · 24×16)',
     drawHint:'Top = tree tip, bottom = base, horizontal = 360° around tree. Dots show your physical LEDs.',
     drawColor:'Color:',toolPen:'Pen',toolBig:'Brush 2×2',toolErase:'Eraser',toolFill:'Fill',toolClear:'Clear',
@@ -1255,15 +1408,20 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     drawDelay:'Frame (ms):',drawSave:'Save GIF to Tree & Play',
     drawIdle:'Paint with touch or mouse — saves as .gif and works in WLED presets & playlists.',
     pinMsg:'Settings locked by PIN:',pinUnlock:'Unlock',lockPin:'Lock PIN',btnSec:'PIN / Security',
-    vidTitle:'1. Video Scanner (works over HTTP without HTTPS)',
-    vidHelp:'1) Start optical cycle on tree · 2) Record 10–12s steady video (2 blue flashes) · 3) Tap top & base and press Decode View. Repeat from 2–6 sides.',
-    seqStart:'1. Start Tree Cycle',seqStop:'Stop Cycle',pickVid:'2. Record / Pick Video',slotMs:'Slot (ms):',
-    decVid:'3. Decode View from Video',
-    openHttps:'Open HTTPS Studio',camTitle:'Optional: Live Camera (HTTPS / localhost)',camStart:'Start Live Camera',camFlip:'Switch Camera',
-    testGreen:'Green Test',resetMarks:'Reset Marks',mode:'Mode:',modeBin:'Binary Masks (fast)',
-    modeOne:'Single LED (exact)',scanBri:'Level:',scanDelay:'Delay (ms):',scanStart:'Capture View',stop:'Stop',
-    scanIdle:'Press 1. Start Tree Cycle, then record a short video with your phone camera (works over plain HTTP).',
-    buildTitle:'2. Build 3D Map in Browser',treeH:'Tree height (cm):',maxSp:'Max LED step (cm):',
+    onlineTitle:'1. Online Live Camera Scanner (no files!)',
+    onlineHelp:'Controller starts a color-agnostic white beacon (works with any RGB/GRB order), and your phone opens live HTTPS camera — hold steady from 2–4 sides (~6s each), top is detected automatically!',
+    startOnline:'Start Online Live Camera Scanner',openCamNow:'Open Live Camera (HTTPS)',
+    seqStart:'Beacon Only',seqStop:'Stop Beacon',
+    camTitle:'1. Live Online Camera Scanner (auto top)',
+    camHelp:'Point phone upright at the blinking tree (top of screen = tree tip) and tap Capture View — locks onto white beacon automatically (~6s per side). Repeat from 2–4 sides.',
+    camStart:'Start Camera',camFlip:'Switch Camera',liveCap:'Capture View (~6s)',ledCntLbl:'LEDs:',
+    vidFallback:'Fallback: decode from recorded video file',
+    vidHelp:'Start tree beacon, record ~9s steady video, and pick the file — top and colors are detected automatically.',
+    pickVid:'Pick / Record Video',slotMs:'Slot (ms):',decVid:'Decode Video',
+    testGreen:'White Test',resetMarks:'Reset Manual Marks',
+    scanBri:'Level:',stop:'Stop',
+    scanIdle:'Start camera, point upright at the tree and tap Capture View (no manual top/base tapping needed).',
+    buildTitle:'2. Build & Save 3D Map to Tree',treeH:'Tree height (cm):',maxSp:'Max LED step (cm):',
     interp:'Interpolate gaps',buildSave:'Build 3D Map & Save to WLED',expViews:'Export Views JSON',
     impViews:'Import Views JSON',clrViews:'Clear Views',musTitle:'Live 3D Music Stream',src:'Source:',
     srcMic:'Microphone',srcFile:'Audio File (works on HTTP)',fx:'Effect:',mRings:'Rings',mSpec:'Spectrum',
@@ -1303,10 +1461,16 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     toastT = setTimeout(() => { t.className = ''; }, err ? 4500 : 2800);
   }
 
-  // Host resolution (works natively on ESP /tree AND remotely on HTTPS GitHub Pages ?host=IP)
-  const qHost = new URLSearchParams(location.search).get('host');
-  const isRemote = !!qHost || location.hostname.endsWith('github.io') || location.protocol === 'file:';
-  let apiBase = '';
+  // Host & online scanner query params (works on ESP /tree AND HTTPS GitHub Pages)
+  const qParams = new URLSearchParams(location.search);
+  const qHost = qParams.get('host');
+  const qCount = parseInt(qParams.get('n') || '', 10) || 0;
+  const qSlotMs = parseInt(qParams.get('ms') || '', 10) || 0;
+  const rawBack = (qParams.get('back') || '').trim();
+  const safeBack = /^https?:\/\/[^/\s]+\/tree$/i.test(rawBack) ? rawBack : '';
+  const isRemote = !!qHost || !!safeBack || location.hostname.endsWith('github.io') || location.protocol === 'file:';
+  const HTTPS_STUDIO = 'https://sergey125.github.io/WLED-Tree3D/';
+  let apiBase = '', pendingSaveBin = null, pendingColorProbe = null, detectedColorProbe = null;
   function setHost(raw) {
     const h = (raw || '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
     apiBase = h ? ('http://' + h) : '';
@@ -1321,13 +1485,15 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     $('lPf').href = prefix + '/pixelforge.htm';
     $('lPfDraw').href = prefix + '/pixelforge.htm';
   }
-  if (isRemote) {
+  if (isRemote && !safeBack) {
     $('hostbar').classList.remove('hide');
     let saved = '';
     try { saved = localStorage.getItem('tree3d.host') || ''; } catch (_) {}
     setHost(qHost || saved);
   }
-  $('bBack').onclick = () => { location.href = (apiBase || '') + '/'; };
+  if (qCount >= 12 && qCount <= 2048) $('scanCountInp').value = qCount;
+  if (qSlotMs >= 140 && qSlotMs <= 500) $('seqSlotMs').value = qSlotMs;
+  $('bBack').onclick = () => { location.href = safeBack ? safeBack.replace(/\/tree$/i, '/') : ((apiBase || '') + '/'); };
   $('bConn').onclick = () => { setHost($('hostInp').value); refreshAll(true); };
   $('hostInp').onkeydown = e => { if (e.key === 'Enter') { setHost($('hostInp').value); refreshAll(true); } };
 
@@ -1449,8 +1615,10 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
         : L('Карта ещё не откалибрована. Перейдите во вкладку «Сканер» или загрузите map.json.','No custom map yet. Open Scanner tab or upload map.json.');
       $('pinbar').classList.toggle('hide', !ti.pinRequired);
       $('bLockPin').classList.toggle('hide', !(ti.pinSet && !ti.pinRequired));
+      if (!qCount && ti.stripCount) $('scanCountInp').value = ti.stripCount;
       updateInfoTable();
       if (curTab === 'draw') renderDrawCanvas();
+      if (pendingSaveBin && !ti.pinRequired) await flushPendingSaveBin();
       if (showToast) toast(L('Подключено к ','Connected to ') + (inf.name || 'WLED'));
     } catch (e) {
       $('connDot').className = 'dot err';
@@ -1468,16 +1636,65 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
       await uploadMapToEsp(map);
     } catch (err) { toast(err.message, true); }
   };
-  async function uploadMapToEsp(map) {
-    const bin = encodeTR3D(map);
+  async function uploadBinaryMapToEsp(bin) {
     const r = await fetch(apiBase + '/api/tree3d/map', {
       method: 'POST', headers: {'Content-Type': 'application/octet-stream'}, body: bin
     });
     const j = await r.json().catch(() => ({}));
+    if (r.status === 401) {
+      pendingSaveBin = bin;
+      $('pinbar').classList.remove('hide');
+      throw new Error(L('Введите PIN выше, чтобы сохранить 3D-карту','Enter PIN above to save 3D map'));
+    }
     if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
-    toast(L('3D-карта сохранена в WLED (','3D map saved to WLED (') + j.mapped + ' + ' + j.interpolated + ' LED)');
+    pendingSaveBin = null;
+    toast(L('3D-карта сохранена в ёлку (','3D map saved to tree (') + j.mapped + ' + ' + j.interpolated + ' LED)');
     await refreshAll(false);
   }
+  async function maybeOfferColorFix(probe) {
+    if (!probe || probe.r === undefined || probe.g === undefined || (probe.r === 0 && probe.g === 1)) return;
+    try {
+      const info = await apiJson(`/api/tree3d/colororder?r=${probe.r}&g=${probe.g}`);
+      if (!info || !info.needsChange) return;
+      const ok = confirm(L(
+        `Обнаружен неверный порядок цветов гирлянды!\n\nСейчас в настройках: ${info.currentName}\nРеальный порядок диодов: ${info.suggestedName}\n\nИзменить порядок цветов на ${info.suggestedName} и сохранить?`,
+        `Wrong LED color order detected!\n\nCurrent setting: ${info.currentName}\nDetected strip order: ${info.suggestedName}\n\nChange LED color order to ${info.suggestedName} and save?`
+      ));
+      if (!ok) return;
+      const res = await apiJson(`/api/tree3d/colororder?order=${info.suggestedOrder}`, {});
+      if (res && res.ok) {
+        toast(L('Порядок цветов изменён на ' + res.name + ' и сохранён!','LED color order updated to ' + res.name + ' and saved!'));
+      }
+    } catch (e) { toast(e.message, true); }
+  }
+  async function flushPendingSaveBin() {
+    if (!pendingSaveBin) return;
+    const bin = pendingSaveBin;
+    const cp = pendingColorProbe;
+    try {
+      await fetch(apiBase + '/api/tree3d/scan?op=release', {method: 'POST'}).catch(() => {});
+      await uploadBinaryMapToEsp(bin);
+      pendingColorProbe = null;
+      if (cp) await maybeOfferColorFix(cp);
+    } catch (e) { toast(e.message, true); }
+  }
+  async function uploadMapToEsp(map) {
+    await uploadBinaryMapToEsp(encodeTR3D(map));
+  }
+  $('bSetFront').onclick = async () => {
+    if (!treeMap || !treeMap.points || !treeMap.points.length) {
+      toast(L('Сначала загрузите или отсканируйте 3D-карту','Load or scan a 3D map first'), true);
+      return;
+    }
+    try {
+      // Rotate map so the side currently facing the viewer (yaw) becomes the +Z front
+      const deg = -yaw * 180 / Math.PI;
+      const rotated = rotateMapYaw(treeMap, deg);
+      await uploadMapToEsp(rotated);
+      yaw = 0; autoSpin = false; $('bSpin').classList.remove('act');
+      toast(L('Текущая сторона сохранена как перед ёлки!','Current side saved as front of tree!'));
+    } catch (e) { toast(e.message, true); }
+  };
   $('bExpMap').onclick = () => {
     if (!treeMap) return;
     const blob = new Blob([JSON.stringify(treeMap, null, 2)], {type: 'application/json'});
@@ -1623,64 +1840,95 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     } catch (e) { toast(e.message, true); }
   };
 
-  // TAB 2: VIDEO (NO-HTTPS) & LIVE CAMERA 3D SCANNER
+  // TAB 2: LIVE ONLINE HTTPS CAMERA & FALLBACK VIDEO 3D SCANNER
   const camVid = $('camVid'), camOv = $('camOv'), ovCtx = camOv.getContext('2d');
+  const vidEl = $('vidEl'), vidOv = $('vidOv'), vidOvCtx = vidOv.getContext('2d');
   const samp = document.createElement('canvas'), sampCtx = samp.getContext('2d', {willReadFrequently: true});
   const probeCv = document.createElement('canvas'), probeCtx = probeCv.getContext('2d', {willReadFrequently: true});
   let stream = null, videoUrl = null, seqMeta = null, facing = 'environment';
   let marks = [], dots = [], scanning = false, stopScan = false;
   let capturedViews = [];
 
-  if (window.isSecureContext || location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+  const isSecure = !!(window.isSecureContext || location.hostname === 'localhost' || location.hostname === '127.0.0.1');
+  if (isSecure) {
     $('liveCamSec').classList.remove('hide');
+    if (safeBack || location.hostname.endsWith('github.io')) $('httpLaunchSec').classList.add('hide');
   }
 
-  function hasMedia() { return !!stream || !!videoUrl; }
   function updateScanBtns() {
     $('bCamFlip').disabled = !stream || scanning;
-    $('bResetMarks').disabled = !hasMedia() || scanning;
-    $('bScan').disabled = !stream || marks.length !== 2 || scanning;
-    $('bDecVid').disabled = !videoUrl || marks.length !== 2 || scanning;
+    $('bLiveCapture').disabled = !stream || scanning;
+    $('bResetMarks').disabled = !marks.length || scanning;
+    $('bDecVid').disabled = !videoUrl || scanning;
     $('bStopScan').disabled = !scanning;
     $('bSeqStop').disabled = !(seqMeta && seqMeta.active) && !(treeInfo && treeInfo.seqActive);
     $('bBuild3D').disabled = scanning || capturedViews.length < 2;
     $('bExpViews').disabled = scanning || !capturedViews.length;
     $('bClrViews').disabled = scanning || !capturedViews.length;
   }
-  function redrawOv() {
-    ovCtx.clearRect(0, 0, camOv.width, camOv.height);
-    ovCtx.strokeStyle = '#e6ffb1'; ovCtx.lineWidth = 3; ovCtx.beginPath();
-    marks.forEach(([x, y], i) => i ? ovCtx.lineTo(x, y) : ovCtx.moveTo(x, y));
-    ovCtx.stroke();
-    ovCtx.fillStyle = '#e6ffb1';
-    marks.forEach(([x, y]) => ovCtx.fillRect(x - 6, y - 6, 12, 12));
-    ovCtx.fillStyle = '#4f8';
-    dots.forEach(([x, y]) => ovCtx.fillRect(x - 3, y - 3, 6, 6));
+  function drawOverlay(ctx, cv, mks, dts) {
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    if (mks && mks.length === 2) {
+      ctx.strokeStyle = '#e6ffb1'; ctx.lineWidth = 3; ctx.beginPath();
+      ctx.moveTo(mks[0][0], mks[0][1]); ctx.lineTo(mks[1][0], mks[1][1]); ctx.stroke();
+      ctx.fillStyle = '#e6ffb1';
+      mks.forEach(([x, y]) => ctx.fillRect(x - 6, y - 6, 12, 12));
+    } else if (mks && mks.length === 1) {
+      ctx.fillStyle = '#e6ffb1'; ctx.fillRect(mks[0][0] - 6, mks[0][1] - 6, 12, 12);
+    }
+    ctx.fillStyle = '#4f8';
+    (dts || []).forEach(([x, y]) => ctx.fillRect(x - 3, y - 3, 6, 6));
   }
-  function seekVideo(t) {
-    return new Promise((res, rej) => {
-      const clamped = Math.max(0, Math.min(Math.max(0, camVid.duration - 0.02), t));
-      if (Math.abs(camVid.currentTime - clamped) < 0.005 && camVid.readyState >= 2) { res(); return; }
-      const onSeek = () => { cleanup(); res(); };
-      const onErr = () => { cleanup(); rej(new Error('Video seek failed')); };
-      const timer = setTimeout(() => { cleanup(); res(); }, 1500);
-      const cleanup = () => { clearTimeout(timer); camVid.removeEventListener('seeked', onSeek); camVid.removeEventListener('error', onErr); };
-      camVid.addEventListener('seeked', onSeek, {once: true});
-      camVid.addEventListener('error', onErr, {once: true});
-      camVid.currentTime = clamped;
-    });
+  function redrawOv() { drawOverlay(ovCtx, camOv, marks, dots); }
+
+  function frameBrightnessScore(videoNode) {
+    const pw = 160, ph = Math.max(90, Math.round(160 * (videoNode.videoHeight || 120) / Math.max(1, videoNode.videoWidth || 160)));
+    if (probeCv.width !== pw || probeCv.height !== ph) { probeCv.width = pw; probeCv.height = ph; }
+    probeCtx.drawImage(videoNode, 0, 0, pw, ph);
+    const px = probeCtx.getImageData(0, 0, pw, ph).data;
+    let hiCnt = 0, lumSum = 0;
+    const total = pw * ph;
+    for (let o = 0; o < px.length; o += 4) {
+      const r = px[o], g = px[o + 1], b = px[o + 2];
+      const m = r > g ? (r > b ? r : b) : (g > b ? g : b);
+      lumSum += m;
+      if (m > 185) hiCnt++;
+    }
+    // Combine bright-pixel fraction (0..100) + mean luma (0..100) for high dynamic range on both bright and far trees
+    return (hiCnt * 100 / total) * 2.5 + (lumSum / total) * 0.4;
   }
+
+  function buildOnlineUrl(cnt, ms) {
+    const back = location.origin + '/tree';
+    return HTTPS_STUDIO + '?n=' + encodeURIComponent(cnt) + '&ms=' + encodeURIComponent(ms) + '&back=' + encodeURIComponent(back) + '#scan';
+  }
+
+  $('bStartOnline').onclick = async () => {
+    const lvl = Math.max(24, Math.min(255, parseInt($('scanLvl').value, 10) || 190));
+    const ms = Math.max(140, Math.min(500, parseInt($('seqSlotMs').value, 10) || 220));
+    try {
+      const r = await scanOp({op: 'seq', ms, lvl, loops: 50});
+      seqMeta = {...r, active: true};
+      const url = buildOnlineUrl(r.count || (treeInfo && treeInfo.stripCount) || 100, r.slotMs || ms);
+      const a = $('aOnlineLink');
+      a.href = url; a.classList.remove('hide');
+      updateScanBtns();
+      toast(L('Маяк включён! Открываю живую камеру…','Beacon ON! Opening live camera…'));
+      const win = window.open(url, '_blank');
+      if (!win) location.href = url;
+    } catch (e) { toast(e.message, true); }
+  };
 
   $('bSeqStart').onclick = async () => {
     const lvl = Math.max(24, Math.min(255, parseInt($('scanLvl').value, 10) || 190));
-    const ms = Math.max(160, Math.min(500, parseInt($('seqSlotMs').value, 10) || 260));
+    const ms = Math.max(140, Math.min(500, parseInt($('seqSlotMs').value, 10) || 220));
     try {
-      const r = await scanOp({op: 'seq', ms, lvl, loops: 10});
+      const r = await scanOp({op: 'seq', ms, lvl, loops: 50});
       seqMeta = {...r, active: true};
       const sec = (r.cycleMs / 1000).toFixed(1);
-      $('scanStatus').textContent = L('Цикл маяка запущен (1 цикл = ' + sec + ' сек). Нажмите «2. Снять / выбрать видео» и запишите ~' + Math.ceil(r.cycleMs / 1000 + 2) + ' сек неподвижно!',
-        'Tree optical cycle active (' + sec + 's/loop). Tap 2. Record / Pick Video and record ~' + Math.ceil(r.cycleMs / 1000 + 2) + 's steady!');
-      toast(L('Маяк запущен (' + sec + ' с/цикл)','Optical cycle started (' + sec + 's/loop)'));
+      const url = buildOnlineUrl(r.count || (treeInfo && treeInfo.stripCount) || 100, r.slotMs || ms);
+      $('aOnlineLink').href = url; $('aOnlineLink').classList.remove('hide');
+      toast(L('Белый маяк запущен (' + sec + ' с/цикл)','White beacon started (' + sec + 's/loop)'));
       updateScanBtns();
     } catch (e) { toast(e.message, true); }
   };
@@ -1689,125 +1937,171 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
       await scanOp({op: 'release'});
       if (seqMeta) seqMeta.active = false;
       if (treeInfo) treeInfo.seqActive = false;
-      toast(L('Цикл остановлен','Cycle stopped'));
+      toast(L('Маяк остановлен','Beacon stopped'));
       updateScanBtns();
     } catch (e) { toast(e.message, true); }
   };
 
-  $('fScanVid').onchange = async e => {
-    const f = e.target.files[0];
-    e.target.value = '';
-    if (!f) return;
+  // LIVE ONLINE CAMERA CAPTURE (locks onto white beacon at 30 FPS — zero files, zero Mixed Content!)
+  async function startCamera() {
     if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
-    if (videoUrl) URL.revokeObjectURL(videoUrl);
-    videoUrl = URL.createObjectURL(f);
-    camVid.srcObject = null;
-    camVid.src = videoUrl;
-    camVid.preload = 'auto';
     try {
-      await new Promise((res, rej) => {
-        camVid.onloadeddata = res;
-        camVid.onerror = () => rej(new Error(L('Не удалось открыть видео','Failed to load video')));
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: {facingMode: {ideal: facing}, width: {ideal: 1280}, height: {ideal: 720}}, audio: false
       });
-      // Downscale working canvas to max 960px for fast, accurate decoding on mobile
-      const sc = Math.min(1, 960 / Math.max(camVid.videoWidth, camVid.videoHeight));
-      samp.width = camOv.width = Math.max(64, Math.round(camVid.videoWidth * sc));
-      samp.height = camOv.height = Math.max(64, Math.round(camVid.videoHeight * sc));
-      await seekVideo(Math.min(1.5, camVid.duration * 0.25));
+      camVid.srcObject = stream;
+      await camVid.play();
+      const sc = Math.min(1, 720 / Math.max(camVid.videoWidth || 640, camVid.videoHeight || 480));
+      samp.width = camOv.width = Math.max(64, Math.round((camVid.videoWidth || 640) * sc));
+      samp.height = camOv.height = Math.max(64, Math.round((camVid.videoHeight || 480) * sc));
       $('stage').classList.remove('hide');
       marks = []; dots = []; redrawOv();
-      $('scanStatus').textContent = L('Видео загружено (' + camVid.duration.toFixed(1) + ' с). Отметьте верхушку, затем основание ёлки и нажмите «3. Распознать ракурс».',
-        'Video loaded (' + camVid.duration.toFixed(1) + 's). Tap tree top then base, and press 3. Decode View.');
-    } catch (err) {
-      toast(err.message, true);
+      $('scanStatus').textContent = L('Камера готова! Наведите на ёлку вертикально и нажмите «Захватить ракурс» (~6 сек).','Camera ready! Point upright at the tree and tap Capture View (~6s).');
+    } catch (e) {
+      toast(L('Не удалось открыть камеру: ','Camera error: ') + e.message, true);
     }
     updateScanBtns();
+  }
+  $('bCam').onclick = startCamera;
+  $('bCamFlip').onclick = () => { facing = facing === 'environment' ? 'user' : 'environment'; startCamera(); };
+  $('bResetMarks').onclick = () => { marks = []; dots = []; redrawOv(); updateScanBtns(); };
+  camOv.onclick = e => {
+    if (!stream || scanning) return;
+    if (marks.length === 2) { marks = []; dots = []; }
+    const r = camOv.getBoundingClientRect();
+    marks.push([
+      Math.min(camOv.width - 1, (e.clientX - r.left) * camOv.width / r.width),
+      Math.min(camOv.height - 1, (e.clientY - r.top) * camOv.height / r.height)
+    ]);
+    $('scanStatus').textContent = marks.length === 1
+      ? L('Ручная метка: верхушка задана. Нажмите на основание (или «Сброс» для авто).','Manual mark: top set. Tap base (or Reset for auto).')
+      : L('Ручные метки верхушки и низа заданы. Нажмите «Захватить ракурс».','Manual top & base set. Tap Capture View.');
+    redrawOv(); updateScanBtns();
   };
 
-  $('bDecVid').onclick = async () => {
-    if (!videoUrl || marks.length !== 2) return;
-    const count = (seqMeta && seqMeta.count) || (treeInfo && treeInfo.stripCount) || 100;
-    const slotMs = (seqMeta && seqMeta.slotMs) || Math.max(160, Math.min(500, parseInt($('seqSlotMs').value, 10) || 260));
+  async function waitUntilPerf(targetMs) {
+    while (true) {
+      if (stopScan) throw new Error(L('Остановлено','Stopped'));
+      const rem = targetMs - performance.now();
+      if (rem <= 6) return;
+      await sleep(Math.min(rem - 4, 40));
+    }
+  }
+  function grabLiveFrame() {
+    sampCtx.drawImage(camVid, 0, 0, samp.width, samp.height);
+    return sampCtx.getImageData(0, 0, samp.width, samp.height).data;
+  }
+
+  $('bLiveCapture').onclick = async () => {
+    if (!stream || scanning) return;
+    const count = Math.max(12, Math.min(2048, parseInt($('scanCountInp').value, 10) || (treeInfo && treeInfo.stripCount) || 100));
+    const slotMs = Math.max(140, Math.min(500, parseInt($('seqSlotMs').value, 10) || 220));
     let bits = 1; while ((1 << bits) < count && bits < 12) bits++;
-    const totalSlots = 2 * (bits + 4) + 6;
-    const expectedSpanSec = (totalSlots - 3) * slotMs / 1000;
+    const totalMasks = bits + 4;
     scanning = true; stopScan = false; dots = []; $('scanProg').value = 0; updateScanBtns();
     try {
-      // 1. Fast timeline blue-sync search inside tree bounding box on 160px canvas
-      const pw = 160, ph = Math.max(90, Math.round(160 * samp.height / samp.width));
-      probeCv.width = pw; probeCv.height = ph;
-      const sx = pw / samp.width, sy = ph / samp.height;
-      const ux = marks[0][0] - marks[1][0], uy = marks[0][1] - marks[1][1], H = Math.hypot(ux, uy);
-      const minX = Math.max(0, Math.floor((Math.min(marks[0][0], marks[1][0]) - 0.55 * H) * sx));
-      const maxX = Math.min(pw - 1, Math.ceil((Math.max(marks[0][0], marks[1][0]) + 0.55 * H) * sx));
-      const minY = Math.max(0, Math.floor((Math.min(marks[0][1], marks[1][1]) - 0.12 * H) * sy));
-      const maxY = Math.min(ph - 1, Math.ceil((Math.max(marks[0][1], marks[1][1]) + 0.12 * H) * sy));
-      const dur = camVid.duration || 0;
-      const stepSec = Math.max(0.045, Math.min(0.08, slotMs / 4000));
-      const samples = [];
-      for (let t = 0; t <= dur - 0.02; t += stepSec) {
+      // Phase 1: Real-time optical lock on LONG DARK (>=350ms) -> WIDE WHITE START (>=240ms) -> DARK falling edge
+      $('scanStatus').textContent = L('Жду белый старт маяка (держите камеру неподвижно)…','Waiting for white beacon start (hold steady)…');
+      const hist = [];
+      const lockStart = performance.now();
+      let state = 'NEED_DARK', darkSince = 0, pulseOn = 0, tEdge = 0;
+      while (!tEdge) {
         if (stopScan) throw new Error(L('Остановлено','Stopped'));
-        await seekVideo(t);
-        probeCtx.drawImage(camVid, 0, 0, pw, ph);
-        const px = probeCtx.getImageData(0, 0, pw, ph).data;
-        let bSum = 0, bCnt = 0;
-        for (let y = minY; y <= maxY; y++) {
-          for (let x = minX; x <= maxX; x++) {
-            const o = (y * pw + x) * 4;
-            const ex = 2 * px[o + 2] - px[o] - px[o + 1];
-            if (ex > 0) bSum += ex;
-            bCnt++;
+        const now = performance.now();
+        if (now - lockStart > 16000) {
+          throw new Error(L('Маяк не найден за 16 сек! Убедитесь, что гирлянда мигает белым маяком в кадре.','Beacon not detected in 16s! Make sure the tree is flashing the white beacon in view.'));
+        }
+        const s = frameBrightnessScore(camVid);
+        hist.push({t: now, s});
+        while (hist.length > 2 && now - hist[0].t > 4500) hist.shift();
+        if (now - lockStart > 600 && hist.length >= 10) {
+          const vals = hist.map(x => x.s);
+          const lo = quantile(vals, 0.08), hi = quantile(vals, 0.98), span = hi - lo;
+          if (span >= 3.0) {
+            const darkThr = lo + 0.24 * span;
+            const highThr = lo + 0.68 * span;
+            const fallThr = lo + 0.44 * span;
+            if (state === 'NEED_DARK') {
+              if (s <= darkThr) {
+                if (!darkSince) darkSince = now;
+                if (now - darkSince >= slotMs * 1.5) state = 'NEED_START';
+              } else { darkSince = 0; }
+            } else if (state === 'NEED_START') {
+              if (s >= highThr) {
+                pulseOn = now; state = 'IN_START';
+                $('scanStatus').textContent = L('Белый старт пойман! Не двигайте камеру…','White start locked! Hold completely steady…');
+              } else if (s > darkThr && s < highThr && (now - darkSince > slotMs * 4.5)) {
+                state = 'NEED_DARK'; darkSince = 0;
+              }
+            } else if (state === 'IN_START') {
+              if (s <= fallThr) {
+                const dur = now - pulseOn;
+                if (dur >= slotMs * 1.05 && dur <= slotMs * 3.2) {
+                  tEdge = now;
+                  break;
+                } else { state = 'NEED_DARK'; darkSince = 0; }
+              }
+            }
           }
         }
-        samples.push({t, blue: bSum / Math.max(1, bCnt)});
-        $('scanProg').value = 0.45 * (t / Math.max(0.1, dur));
-        $('scanStatus').textContent = L('Поиск синих синхровспышек… ','Searching blue sync flashes… ') + Math.round(t / Math.max(0.1, dur) * 100) + '%';
+        await new Promise(r => requestAnimationFrame(r));
       }
-      const sync = findBlueSyncPair(samples, expectedSpanSec);
-      if (!sync) {
-        throw new Error(L('Не найдены 2 синие синхровспышки! Снимите ~' + Math.ceil((totalSlots * slotMs) / 1000 + 2) + ' сек при запущенном цикле.',
-          'Could not find 2 blue sync flashes! Record ~' + Math.ceil((totalSlots * slotMs) / 1000 + 2) + 's while tree cycle is running.'));
-      }
-      const slotSec = sync.span / (totalSlots - 3);
-      const grabSlot = async slotIdx => {
-        if (stopScan) throw new Error(L('Остановлено','Stopped'));
-        await seekVideo(sync.tStart + (slotIdx - 1) * slotSec);
-        sampCtx.drawImage(camVid, 0, 0, samp.width, samp.height);
-        return sampCtx.getImageData(0, 0, samp.width, samp.height).data;
-      };
-      const dark = await grabSlot(2);
-      const dec = new PatternDecoder(dark, samp.width, samp.height, count, 1);
-      const ver = new PatternDecoder(dark, samp.width, samp.height, count, 0);
-      const totalMasks = bits + 4;
+
+      // Phase 2: Capture dark baseline (slot 5) + all binary & checksum masks in real time!
+      await waitUntilPerf(tEdge + 0.50 * slotMs);
+      const dark = grabLiveFrame();
+      const dec = new PatternDecoder(dark, samp.width, samp.height, count, -1);
+      const ver = new PatternDecoder(dark, samp.width, samp.height, count, -1);
+
       for (let b = 0; b < bits; b++) {
-        const nrm = await grabSlot(3 + 2 * b);
-        const inv = await grabSlot(3 + 2 * b + 1);
+        await waitUntilPerf(tEdge + (1.50 + 2 * b) * slotMs);
+        const nrm = grabLiveFrame();
+        await waitUntilPerf(tEdge + (2.50 + 2 * b) * slotMs);
+        const inv = grabLiveFrame();
         dec.add(b, nrm, inv);
-        $('scanProg').value = 0.45 + 0.55 * ((b + 1) / totalMasks);
-        $('scanStatus').textContent = L('Декодирование зелёных масок… ','Decoding green masks… ') + (b + 1) + '/' + bits;
+        $('scanProg').value = (b + 1) / totalMasks;
+        $('scanStatus').textContent = L('Захват масок: ','Capturing masks: ') + Math.round(((b + 1) / totalMasks) * 100) + '%';
       }
-      const redBase = 3 + 2 * bits;
-      for (let b = 0; b < 4; b++) {
-        const nrm = await grabSlot(redBase + 2 * b);
-        const inv = await grabSlot(redBase + 2 * b + 1);
-        ver.add(b, nrm, inv);
-        $('scanProg').value = 0.45 + 0.55 * ((bits + b + 1) / totalMasks);
-        $('scanStatus').textContent = L('Красная проверка… ','Red checksum… ') + (b + 1) + '/4';
+      for (let c = 0; c < 4; c++) {
+        await waitUntilPerf(tEdge + (1.50 + 2 * bits + 2 * c) * slotMs);
+        const nrm = grabLiveFrame();
+        await waitUntilPerf(tEdge + (2.50 + 2 * bits + 2 * c) * slotMs);
+        const inv = grabLiveFrame();
+        ver.add(c, nrm, inv);
+        $('scanProg').value = (bits + c + 1) / (totalMasks + 1);
+        $('scanStatus').textContent = L('Проверка контрольной суммы: ','Checksum verification: ') + Math.round(((bits + c + 1) / (totalMasks + 1)) * 100) + '%';
       }
+      // Capture Red & Green color-order calibration probes (+0.44s)
+      $('scanStatus').textContent = L('Проверка порядка цветов (RGB)…','Checking RGB color order…');
+      await waitUntilPerf(tEdge + (1.50 + 2 * totalMasks) * slotMs);
+      const probeR = grabLiveFrame();
+      await waitUntilPerf(tEdge + (2.50 + 2 * totalMasks) * slotMs);
+      const probeG = grabLiveFrame();
+      const seenR = detectDominantChannel(dark, probeR);
+      const seenG = detectDominantChannel(dark, probeG);
+      if (seenR >= 0 && seenG >= 0 && seenR !== seenG) detectedColorProbe = {r: seenR, g: seenG};
+
+      // Phase 3: Instant decode + automatic top/base (unless user manually tapped 2 points)
       const cands = dec.candidates(ver);
-      const stepOverH = Math.min(0.25, Math.max(0.05, (parseFloat($('maxSp').value) || 20) / (parseFloat($('treeH').value) || 180)));
-      const pts = selectNearby(cands, marks[0], marks[1], stepOverH);
-      dots = Object.values(pts); redrawOv();
-      if (dots.length < 12) throw new Error(L('Найдено меньше 12 LED (' + dots.length + '). Держите камеру неподвижно и приглушите свет.', 'Found fewer than 12 LEDs (' + dots.length + '). Hold steady in dim room.'));
+      const initMarks = marks.length === 2 ? marks : autoTopBase(cands, samp.width, samp.height);
+      const stepOverH = Math.min(0.28, Math.max(0.06, (parseFloat($('maxSp').value) || 25) / (parseFloat($('treeH').value) || 180)));
+      const pts = selectNearby(cands, initMarks[0], initMarks[1], stepOverH);
+      const finalMarks = marks.length === 2 ? marks.slice() : autoTopBase(pts, samp.width, samp.height);
+      dots = Object.values(pts);
+      drawOverlay(ovCtx, camOv, finalMarks, dots);
+      if (dots.length < 10) {
+        throw new Error(L('Найдено мало диодов (' + dots.length + '). Держите телефон неподвижно и приглушите свет в комнате.','Too few LEDs found (' + dots.length + '). Hold phone steady in dimmer room.'));
+      }
       capturedViews.push({
-        size: [samp.width, samp.height], count, top: marks[0].slice(), base: marks[1].slice(), points: pts, method: 'video-binary'
+        size: [samp.width, samp.height], count, top: finalMarks[0], base: finalMarks[1], points: pts, method: 'online-white'
       });
       renderViewsList();
       marks = [];
       $('scanProg').value = 1;
-      $('scanStatus').textContent = L('Ракурс распознан: ' + dots.length + ' LED! Снимите ещё 1–5 ракурсов с других сторон.',
-        'View decoded: ' + dots.length + ' LEDs! Capture more angles around the tree.');
-      toast(L('Ракурс добавлен: ','View added: ') + dots.length + ' LED');
+      if (navigator.vibrate) navigator.vibrate(120);
+      $('scanStatus').textContent = L('Ракурс #' + capturedViews.length + ' готов: ' + dots.length + '/' + count + ' LED! Обойдите ёлку на ~90° и нажмите снова (нужно 2–4 ракурса).',
+        'View #' + capturedViews.length + ' ready: ' + dots.length + '/' + count + ' LEDs! Walk ~90° around tree and capture again (2–4 views).');
+      toast(L('Ракурс #' + capturedViews.length + ': ' + dots.length + ' LED!','View #' + capturedViews.length + ': ' + dots.length + ' LEDs!'));
     } catch (e) {
       $('scanStatus').textContent = e.message;
       toast(e.message, true);
@@ -1817,87 +2111,112 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     }
   };
 
-  async function startCamera() {
-    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
-    if (videoUrl) { URL.revokeObjectURL(videoUrl); videoUrl = null; camVid.removeAttribute('src'); }
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: {facingMode: {ideal: facing}, width: {ideal: 1280}, height: {ideal: 720}}, audio: false
-      });
-      camVid.srcObject = stream;
-      await camVid.play();
-      samp.width = camOv.width = camVid.videoWidth;
-      samp.height = camOv.height = camVid.videoHeight;
-      $('stage').classList.remove('hide');
-      marks = []; dots = []; redrawOv();
-      $('scanStatus').textContent = L('Нажмите на верхушку ёлки, затем на основание.','Tap tree top, then base.');
-    } catch (e) {
-      toast(L('Живая камера требует HTTPS — используйте Видео-сканер выше (работает без HTTPS)!','Live camera needs HTTPS — use Video Scanner above (works on HTTP)!'), true);
-    }
-    updateScanBtns();
+  // FALLBACK: VIDEO FILE DECODER (color-agnostic + auto top/base!)
+  function seekVideo(el, t) {
+    return new Promise((res, rej) => {
+      const clamped = Math.max(0, Math.min(Math.max(0, el.duration - 0.02), t));
+      if (Math.abs(el.currentTime - clamped) < 0.005 && el.readyState >= 2) { res(); return; }
+      const onSeek = () => { cleanup(); res(); };
+      const onErr = () => { cleanup(); rej(new Error('Video seek failed')); };
+      const timer = setTimeout(() => { cleanup(); res(); }, 1500);
+      const cleanup = () => { clearTimeout(timer); el.removeEventListener('seeked', onSeek); el.removeEventListener('error', onErr); };
+      el.addEventListener('seeked', onSeek, {once: true});
+      el.addEventListener('error', onErr, {once: true});
+      el.currentTime = clamped;
+    });
   }
-  $('bCam').onclick = startCamera;
-  $('bCamFlip').onclick = () => { facing = facing === 'environment' ? 'user' : 'environment'; startCamera(); };
-  $('bResetMarks').onclick = () => { marks = []; dots = []; redrawOv(); updateScanBtns(); };
-  camOv.onclick = e => {
-    if (!hasMedia() || scanning) return;
-    if (marks.length === 2) { marks = []; dots = []; }
-    const r = camOv.getBoundingClientRect();
-    marks.push([
-      Math.min(camOv.width - 1, (e.clientX - r.left) * camOv.width / r.width),
-      Math.min(camOv.height - 1, (e.clientY - r.top) * camOv.height / r.height)
-    ]);
-    $('scanStatus').textContent = marks.length === 1
-      ? L('Теперь нажмите на основание ёлки.','Now tap the base of the tree.')
-      : (videoUrl
-          ? L('Готово! Нажмите «3. Распознать ракурс из видео».','Ready! Press 3. Decode View from Video.')
-          : L('Готово! Не двигайте камеру и нажмите «Снять ракурс».','Ready! Hold steady and press Capture View.'));
-    redrawOv(); updateScanBtns();
+  $('fScanVid').onchange = async e => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    if (videoUrl) URL.revokeObjectURL(videoUrl);
+    videoUrl = URL.createObjectURL(f);
+    vidEl.src = videoUrl; vidEl.preload = 'auto';
+    try {
+      await new Promise((res, rej) => {
+        vidEl.onloadeddata = res;
+        vidEl.onerror = () => rej(new Error(L('Не удалось открыть видео','Failed to load video')));
+      });
+      const sc = Math.min(1, 720 / Math.max(vidEl.videoWidth, vidEl.videoHeight));
+      samp.width = vidOv.width = Math.max(64, Math.round(vidEl.videoWidth * sc));
+      samp.height = vidOv.height = Math.max(64, Math.round(vidEl.videoHeight * sc));
+      await seekVideo(vidEl, Math.min(1.5, vidEl.duration * 0.25));
+      $('vidStage').classList.remove('hide');
+      $('vidStatus').textContent = L('Видео загружено (' + vidEl.duration.toFixed(1) + ' с). Нажмите «Распознать видео» — макушка определится сама.','Video loaded (' + vidEl.duration.toFixed(1) + 's). Tap Decode Video (auto top).');
+    } catch (err) { toast(err.message, true); }
+    updateScanBtns();
   };
+  $('bDecVid').onclick = async () => {
+    if (!videoUrl || scanning) return;
+    const count = (seqMeta && seqMeta.count) || parseInt($('scanCountInp').value, 10) || (treeInfo && treeInfo.stripCount) || 100;
+    const slotMs = (seqMeta && seqMeta.slotMs) || Math.max(140, Math.min(500, parseInt($('seqSlotMs').value, 10) || 220));
+    let bits = 1; while ((1 << bits) < count && bits < 12) bits++;
+    scanning = true; stopScan = false; $('vidProg').value = 0; updateScanBtns();
+    try {
+      const dur = vidEl.duration || 0;
+      const stepSec = Math.max(0.05, Math.min(0.08, slotMs / 3500));
+      const samples = [];
+      for (let t = 0; t <= dur - 0.02; t += stepSec) {
+        if (stopScan) throw new Error(L('Остановлено','Stopped'));
+        await seekVideo(vidEl, t);
+        samples.push({t, score: frameBrightnessScore(vidEl)});
+        $('vidProg').value = 0.45 * (t / Math.max(0.1, dur));
+        $('vidStatus').textContent = L('Поиск вспышек маяка… ','Searching sync flashes… ') + Math.round(t / Math.max(0.1, dur) * 100) + '%';
+      }
+      const sync = findWhiteSyncPair(samples, slotMs / 1000, bits);
+      if (!sync) throw new Error(L('Не найден полный цикл маяка в видео! Снимите ~9–11 сек неподвижно.','Full beacon cycle not found in video! Record ~9–11s steady.'));
+      const grabT = async t => {
+        if (stopScan) throw new Error(L('Остановлено','Stopped'));
+        await seekVideo(vidEl, t);
+        sampCtx.drawImage(vidEl, 0, 0, samp.width, samp.height);
+        return sampCtx.getImageData(0, 0, samp.width, samp.height).data;
+      };
+      const dark = await grabT(sync.tDark);
+      const dec = new PatternDecoder(dark, samp.width, samp.height, count, -1);
+      const ver = new PatternDecoder(dark, samp.width, samp.height, count, -1);
+      const tot = bits + 4;
+      for (let b = 0; b < bits; b++) {
+        dec.add(b, await grabT(sync.tMask0 + (2 * b) * sync.slotSec), await grabT(sync.tMask0 + (2 * b + 1) * sync.slotSec));
+        $('vidProg').value = 0.45 + 0.55 * ((b + 1) / tot);
+      }
+      for (let c = 0; c < 4; c++) {
+        ver.add(c, await grabT(sync.tMask0 + (2 * bits + 2 * c) * sync.slotSec), await grabT(sync.tMask0 + (2 * bits + 2 * c + 1) * sync.slotSec));
+        $('vidProg').value = 0.45 + 0.55 * ((bits + c + 1) / tot);
+      }
+      if (sync.proto === 2) {
+        const pr = await grabT(sync.tMask0 + (2 * tot) * sync.slotSec);
+        const pg = await grabT(sync.tMask0 + (2 * tot + 1) * sync.slotSec);
+        const sr = detectDominantChannel(dark, pr), sg = detectDominantChannel(dark, pg);
+        if (sr >= 0 && sg >= 0 && sr !== sg) detectedColorProbe = {r: sr, g: sg};
+      }
+      const cands = dec.candidates(ver);
+      const initMarks = autoTopBase(cands, samp.width, samp.height);
+      const stepOverH = Math.min(0.28, Math.max(0.06, (parseFloat($('maxSp').value) || 25) / (parseFloat($('treeH').value) || 180)));
+      const pts = selectNearby(cands, initMarks[0], initMarks[1], stepOverH);
+      const finalMarks = autoTopBase(pts, samp.width, samp.height);
+      const vDots = Object.values(pts);
+      drawOverlay(vidOvCtx, vidOv, finalMarks, vDots);
+      if (vDots.length < 10) throw new Error(L('Найдено меньше 10 LED (' + vDots.length + ').','Found fewer than 10 LEDs (' + vDots.length + ').'));
+      capturedViews.push({
+        size: [samp.width, samp.height], count, top: finalMarks[0], base: finalMarks[1], points: pts, method: 'video-white'
+      });
+      renderViewsList();
+      $('vidProg').value = 1;
+      $('vidStatus').textContent = L('Распознано: ' + vDots.length + '/' + count + ' LED!','Decoded: ' + vDots.length + '/' + count + ' LEDs!');
+      toast(L('Ракурс из видео: ','Video view: ') + vDots.length + ' LED');
+    } catch (e) {
+      $('vidStatus').textContent = e.message;
+      toast(e.message, true);
+    } finally { scanning = false; updateScanBtns(); }
+  };
+
   $('bTestGreen').onclick = async () => {
     try {
-      await scanOp({op: 'all', r: 0, g: 220, b: 0});
-      toast(L('Гирлянда горит зелёным 2 сек.','Tree lights green for 2s'));
+      await scanOp({op: 'all', r: 200, g: 200, b: 200});
+      toast(L('Гирлянда горит белым 2 сек.','Tree lights white for 2s'));
       setTimeout(() => scanOp({op: 'release'}).catch(() => {}), 2000);
     } catch (e) { toast(e.message, true); }
   };
-
-  async function grabFrame(params, delayMs) {
-    if (stopScan || document.hidden) throw new Error(L('Съёмка остановлена.','Scan stopped.'));
-    await scanOp(params);
-    await sleep(delayMs);
-    if (stopScan || document.hidden) throw new Error(L('Съёмка остановлена.','Scan stopped.'));
-    if ('requestVideoFrameCallback' in camVid) {
-      await new Promise((res, rej) => {
-        const h = camVid.requestVideoFrameCallback(() => { clearTimeout(t); res(); });
-        const t = setTimeout(() => { camVid.cancelVideoFrameCallback(h); rej(new Error('Camera timeout')); }, 1500);
-      });
-    }
-    sampCtx.drawImage(camVid, 0, 0);
-    return sampCtx.getImageData(0, 0, samp.width, samp.height).data;
-  }
-
-  function detectSingleDot(dark, lit, w, h) {
-    const sc = i => Math.max(0, (lit[i + 1] - dark[i + 1]) - 0.6 * Math.max(0, lit[i] - dark[i], lit[i + 2] - dark[i + 2]));
-    let peak = 0, bx = 0, by = 0;
-    for (let y = 1; y < h - 1; y++) {
-      for (let x = 1; x < w - 1; x++) {
-        const i = (y * w + x) * 4, c = sc(i);
-        if (c < 14 || c * 4 < peak) continue;
-        const wt = c * 2 + sc(i + 4) + sc(i + 4 * w);
-        if (wt > peak) { peak = wt; bx = x; by = y; }
-      }
-    }
-    if (peak < 64) return null;
-    let mass = 0, sx = 0, sy = 0, thr = Math.max(10, peak * 0.1);
-    for (let y = Math.max(0, by - 5); y <= Math.min(h - 1, by + 5); y++) {
-      for (let x = Math.max(0, bx - 5); x <= Math.min(w - 1, bx + 5); x++) {
-        const wt = Math.max(0, sc((y * w + x) * 4) - thr);
-        mass += wt; sx += x * wt; sy += y * wt;
-      }
-    }
-    return mass > 20 ? [Math.round(sx / mass * 10) / 10, Math.round(sy / mass * 10) / 10] : null;
-  }
 
   function renderViewsList() {
     const el = $('viewList');
@@ -1905,7 +2224,7 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     if (!capturedViews.length) {
       const n = document.createElement('div');
       n.className = 'note';
-      n.textContent = L('Пока нет сохранённых ракурсов.','No captured views yet.');
+      n.textContent = L('Пока нет сохранённых ракурсов (нужно минимум 2 с разных сторон ёлки).','No captured views yet (need at least 2 angles around tree).');
       el.appendChild(n);
       updateScanBtns(); return;
     }
@@ -1925,73 +2244,25 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
   }
 
   $('bStopScan').onclick = () => { stopScan = true; };
-  $('bScan').onclick = async () => {
-    const count = (treeInfo && treeInfo.stripCount) || 100;
-    const lvl = Math.max(24, Math.min(255, parseInt($('scanLvl').value, 10) || 190));
-    const dly = Math.max(60, Math.min(900, parseInt($('scanDly').value, 10) || 160));
-    const mode = $('scanMode').value;
-    scanning = true; stopScan = false; dots = []; $('scanProg').value = 0; updateScanBtns();
-    try {
-      let cands;
-      if (mode === 'binary') {
-        const bits = Math.max(1, Math.ceil(Math.log2(count)));
-        const tot = 1 + 2 * (bits + 4);
-        let step = 0;
-        const prog = msg => { $('scanProg').value = ++step / tot; $('scanStatus').textContent = msg + ' · ' + step + '/' + tot; };
-        const dark = await grabFrame({op: 'off'}, dly); prog(L('Фон','Background'));
-        const dec = new PatternDecoder(dark, samp.width, samp.height, count, 1);
-        const ver = new PatternDecoder(dark, samp.width, samp.height, count, 0);
-        for (let b = 0; b < bits; b++) {
-          const nrm = await grabFrame({op: 'mask', bit: b, val: 1, chk: 0, r: 0, g: lvl, b: 0}, dly); prog(L('Зелёные маски','Green masks'));
-          const inv = await grabFrame({op: 'mask', bit: b, val: 0, chk: 0, r: 0, g: lvl, b: 0}, dly); prog(L('Зелёные маски','Green masks'));
-          dec.add(b, nrm, inv);
-        }
-        for (let b = 0; b < 4; b++) {
-          const nrm = await grabFrame({op: 'mask', bit: b, val: 1, chk: 1, r: lvl, g: 0, b: 0}, dly); prog(L('Красная проверка','Red checksum'));
-          const inv = await grabFrame({op: 'mask', bit: b, val: 0, chk: 1, r: lvl, g: 0, b: 0}, dly); prog(L('Красная проверка','Red checksum'));
-          ver.add(b, nrm, inv);
-        }
-        cands = dec.candidates(ver);
-      } else {
-        cands = Array.from({length: count}, () => []);
-        const dark = await grabFrame({op: 'off'}, dly);
-        for (let idx = 0; idx < count; idx++) {
-          const lit = await grabFrame({op: 'single', i: idx, r: 0, g: lvl, b: 0}, dly);
-          const pt = detectSingleDot(dark, lit, samp.width, samp.height);
-          if (pt) { cands[idx].push({x: pt[0], y: pt[1], quality: 80}); dots.push(pt); redrawOv(); }
-          $('scanProg').value = (idx + 1) / count;
-          $('scanStatus').textContent = (idx + 1) + '/' + count + ' · ' + L('найдено ','found ') + dots.length;
-        }
-      }
-      const stepOverH = Math.min(0.25, Math.max(0.05, (parseFloat($('maxSp').value) || 20) / (parseFloat($('treeH').value) || 180)));
-      const pts = selectNearby(cands, marks[0], marks[1], stepOverH);
-      dots = Object.values(pts); redrawOv();
-      if (dots.length < 12) throw new Error(L('Найдено меньше 12 LED. Увеличьте паузу или яркость.','Found fewer than 12 LEDs.'));
-      capturedViews.push({
-        size: [samp.width, samp.height], count, top: marks[0].slice(), base: marks[1].slice(), points: pts, method: mode
-      });
-      renderViewsList();
-      marks = [];
-      $('scanStatus').textContent = L('Ракурс сохранён (','View saved (') + dots.length + ' LED). ' + L('Переставьте камеру и отметьте верхушку и основание.','Move camera and mark top & base for next view.');
-      toast(L('Ракурс добавлен: ','View added: ') + dots.length + ' LED');
-    } catch (e) {
-      $('scanStatus').textContent = e.message;
-      toast(e.message, true);
-    } finally {
-      scanning = false;
-      scanOp({op: 'release'}).catch(() => {});
-      updateScanBtns();
-    }
-  };
 
   $('bBuild3D').onclick = async () => {
     try {
       const map = reconstructViews(capturedViews, {
         treeHeightCm: parseFloat($('treeH').value) || 180,
-        maxSpacingCm: parseFloat($('maxSp').value) || 20,
+        maxSpacingCm: parseFloat($('maxSp').value) || 25,
         interpolate: $('interpChk').checked
       });
-      await uploadMapToEsp(map);
+      const bin = encodeTR3D(map);
+      if (safeBack && bin.length <= 16384) {
+        // Zero-Mixed-Content return straight back to ESP HTTP /tree#save=...(&co=RG)
+        if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+        toast(L('Возвращаюсь в контроллер и сохраняю 3D-карту…','Returning to controller to save 3D map…'));
+        const coPart = detectedColorProbe ? ('&co=' + detectedColorProbe.r + '' + detectedColorProbe.g) : '';
+        location.href = safeBack + '#save=' + bytesToBase64Url(bin) + coPart;
+        return;
+      }
+      await uploadBinaryMapToEsp(bin);
+      if (detectedColorProbe) await maybeOfferColorFix(detectedColorProbe);
       showTab('map');
     } catch (e) { toast(e.message, true); }
   };
@@ -2405,8 +2676,22 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
   resize3D();
   draw3D();
   if (location.hash === '#draw') showTab('draw');
-  else if (location.hash === '#scan') showTab('scan');
+  else if (location.hash === '#scan') { showTab('scan'); if (isSecure && safeBack) startCamera(); }
   else if (location.hash === '#music') showTab('music');
+  else if (location.hash.startsWith('#save=')) {
+    try {
+      const hp = new URLSearchParams(location.hash.slice(1));
+      const raw = base64UrlToBytes(hp.get('save') || '');
+      if (raw.length >= 20 && new DataView(raw.buffer, raw.byteOffset, 4).getUint32(0, true) === TR3D_MAGIC) {
+        pendingSaveBin = raw;
+      }
+      const co = hp.get('co') || '';
+      if (/^[0-2]{2}$/.test(co) && co[0] !== co[1]) {
+        pendingColorProbe = {r: parseInt(co[0], 10), g: parseInt(co[1], 10)};
+      }
+    } catch (e) { toast(L('Некорректные данные карты: ','Invalid map data: ') + e.message, true); }
+    history.replaceState(null, '', location.pathname + location.search);
+  }
   refreshAll(false);
 })();
 </script>

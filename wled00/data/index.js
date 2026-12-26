@@ -3430,59 +3430,17 @@ function simplifyUI() {
 var versionCheckDone = false;
 
 function checkVersionUpgrade(info) {
-	// Only check once per page load
-	if (versionCheckDone) return;
+	// WLED-Tree3D: telemetry prompt to usage.wled.me disabled; show clean localized toast on upgrade.
+	if (versionCheckDone || !info || !info.ver) return;
 	versionCheckDone = true;
-
-	// Suppress feature if in AP mode (no internet connection available)
-	if (info.wifi && info.wifi.ap) return;
-
-	// Fetch version-info.json using existing /edit endpoint
-	fetch(getURL('/edit?func=edit&path=/version-info.json'), {
-		method: 'get'
-	})
-		.then(res => {
-			if (res.status === 404) {
-				// File doesn't exist - first install, show install prompt
-				showVersionUpgradePrompt(info, null, info.ver);
-				return null;
-			}
-			if (!res.ok) {
-				throw new Error('Failed to fetch version-info.json');
-			}
-			return res.json();
-		})
-		.then(versionInfo => {
-			if (!versionInfo) return; // 404 case already handled
-
-			// Check if user opted out
-			if (versionInfo.neverAsk) return;
-
-			// Check if version has changed
-			const currentVersion = info.ver;
-			const storedVersion = versionInfo.version || '';
-
-			if (storedVersion && storedVersion !== currentVersion) {
-				// Version has changed
-				if (versionInfo.alwaysReport) {
-					// Automatically report if user opted in for always reporting
-					reportUpgradeEvent(info, storedVersion, true);
-				} else {
-					// Show upgrade prompt
-					showVersionUpgradePrompt(info, storedVersion, currentVersion);
-				}
-			} else if (!storedVersion) {
-				// Empty version in file, show install prompt
-				showVersionUpgradePrompt(info, null, currentVersion);
-			}
-		})
-		.catch(e => {
-			console.log('Failed to load version-info.json', e);
-			// On error, save current version for next time
-			if (info && info.ver) {
-				updateVersionInfo(info.ver, false, false);
-			}
-		});
+	try {
+		const prev = localStorage.getItem('tree3d.seenVer');
+		if (prev && prev !== info.ver) {
+			const isRu = (localStorage.getItem('wled.ui.language') || navigator.language || '').toLowerCase().startsWith('ru');
+			showToast(isRu ? `Обновлено до WLED-Tree3D v${info.ver}` : `Updated to WLED-Tree3D v${info.ver}`);
+		}
+		localStorage.setItem('tree3d.seenVer', info.ver);
+	} catch (_) {}
 }
 
 function showVersionUpgradePrompt(info, oldVersion, newVersion) {

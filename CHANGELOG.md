@@ -1,5 +1,18 @@
 # Changelog — WLED-Tree3D
 
+## v1.2.0 (2026-12-26)
+
+- **Next-Gen Online Live Camera 3D Scanner (zero file upload, zero Mixed Content, color-order agnostic)**:
+  - Upgraded ESP optical beacon (`op=seq`, `proto=2`) to a **color-agnostic ALL-WHITE beacon** (`3× dark pause → 2× wide white start → dark baseline → white complementary binary index & 4-bit checksum masks → white end pulse`). Works out-of-the-box regardless of strip color order (`RGB`, `GRB`, `BRG`, `RGBW`) — fixing 0-LED decode failures on swapped R↔G strips.
+  - True **1-tap live online camera scanning**: tapping «Запустить онлайн-сканер» on `http://<IP>/tree` starts the ESP white beacon and opens `https://sergey125.github.io/WLED-Tree3D/?n=...&ms=...&back=...#scan` where live rear camera opens immediately at 30 FPS, locks onto the white beacon automatically (~6s per side), and returns the compact binary `TR3D` map via `#save=<base64url>` directly back to `http://<IP>/tree` with **zero Mixed Content** and **zero video file uploading**.
+  - **Automatic top & base detection (`autoTopBase`)**: assumes upright framing (top = tree tip) so zero manual tapping is required (while still allowing optional 2-tap manual override of top & base!).
+  - **Automatic LED color-order calibration (with confirmation before applying)**: beacon appends Red & Green color probes (+0.44s) to detect swapped strip orders (`GRB`, `RGB`, `BRG`, `RBG`, `BGR`, `GBR`); if a mismatch is detected, notifies the user and asks confirmation before updating via `POST /api/tree3d/colororder` (no reboot needed).
+  - **Front-side rotation («Сделать эту сторону передом»)**: rotate the calibrated 3D map in 1 tap so 3D text, GIFs, and directional effects face straight toward the viewer.
+  - Upgraded fallback video file decoder to the exact same color-agnostic brightness + auto-top/base engine.
+- **Clean Russian localization**:
+  - Removed upstream English `usage.wled.me` upgrade telemetry dialog (replaced with clean localized RU/EN toast).
+  - Translated AP first-boot `welcome.htm` page into Russian/English with browser auto-detection.
+
 ## v1.1.0 (2026-12-26)
 
 - **Dedicated Pure 3D Christmas Tree firmware (no 1D/2D mode switching)**:
