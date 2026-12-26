@@ -1483,6 +1483,206 @@ function solveColorOrder(curOrder, seenR, seenG) {
   return curOrder;
 }
 
+function sampleLedColorProbes(dark, probeR, probeG, w, h, pts) {
+  if (!dark || !probeR || !probeG || !pts) return null;
+  const entries = Object.entries(pts)
+    .map(([k, p]) => [parseInt(k, 10), p[0], p[1]])
+    .filter(e => Number.isFinite(e[0]));
+  if (!entries.length) return null;
+  const cell = 10, grid = new Map();
+  for (let i = 0; i < entries.length; i++) {
+    const gx = Math.floor(entries[i][1] / cell), gy = Math.floor(entries[i][2] / cell);
+    const key = gx + ',' + gy;
+    let bucket = grid.get(key);
+    if (!bucket) { bucket = []; grid.set(key, bucket); }
+    bucket.push(i);
+  }
+  const samplePatch = (frame, cx, cy, rad) => {
+    let sR = 0, sG = 0, sB = 0;
+    const x0 = Math.max(0, cx - rad), x1 = Math.min(w - 1, cx + rad);
+    const y0 = Math.max(0, cy - rad), y1 = Math.min(h - 1, cy + rad);
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const o = (y * w + x) * 4;
+        const dr = Math.max(0, frame[o] - dark[o]);
+        const dg = Math.max(0, frame[o + 1] - dark[o + 1]);
+        const db = Math.max(0, frame[o + 2] - dark[o + 2]);
+        const mx = dr > dg ? (dr > db ? dr : db) : (dg > db ? dg : db);
+        const mn = dr < dg ? (dr < db ? dr : db) : (dg < db ? dg : db);
+        if (mx < 16) continue;
+        if (mn > 150 && (mx - mn) < 35) continue; // ignore saturated white core; use colored halo
+        const cr = dr - mn, cg = dg - mn, cb = db - mn;
+        if (cr + cg + cb < 10) continue;
+        const dx = x - cx, dy = y - cy;
+        const wt = 1 / (1 + 0.35 * (dx * dx + dy * dy));
+        sR += cr * wt; sG += cg * wt; sB += cb * wt;
+      }
+    }
+    return [Math.round(sR), Math.round(sG), Math.round(sB)];
+  };
+  const out = {};
+  for (let i = 0; i < entries.length; i++) {
+    const [idx, fx, fy] = entries[i];
+    const cx = Math.round(fx), cy = Math.round(fy);
+    const gx = Math.floor(fx / cell), gy = Math.floor(fy / cell);
+    let d2Min = 9999;
+    for (let oy = -1; oy <= 1; oy++) {
+      for (let ox = -1; ox <= 1; ox++) {
+        const b = grid.get((gx + ox) + ',' + (gy + oy));
+        if (!b) continue;
+        for (const j of b) {
+          if (j === i) continue;
+          const dx = entries[j][1] - fx, dy = entries[j][2] - fy;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < d2Min) d2Min = d2;
+        }
+      }
+    }
+    const rad = Math.max(1, Math.min(4, Math.floor(Math.sqrt(d2Min) * 0.45)));
+    const rVec = samplePatch(probeR, cx, cy, rad);
+    const gVec = samplePatch(probeG, cx, cy, rad);
+    if ((rVec[0] + rVec[1] + rVec[2] >= 12) || (gVec[0] + gVec[1] + gVec[2] >= 12)) {
+      out[idx] = [rVec[0], rVec[1], rVec[2], gVec[0], gVec[1], gVec[2]];
+    }
+  }
+  return out;
+}
+
+function pickChromaChannel(vec, minPeak, minRatio) {
+  const arr = [[0, vec[0]], [1, vec[1]], [2, vec[2]]].sort((a, b) => b[1] - a[1]);
+  if (arr[0][1] < minPeak || arr[0][1] < arr[1][1] * minRatio) return -1;
+  return arr[0][0];
+}
+
+function analyzeColorOrderRanges(views, buses, totalCount, fallbackProbe = null) {
+  const acc = new Map();
+  for (const vw of (views || [])) {
+    if (!vw || !vw.ledProbes) continue;
+    for (const [k, v] of Object.entries(vw.ledProbes)) {
+      const idx = parseInt(k, 10);
+      if (!Number.isFinite(idx) || !Array.isArray(v) || v.length < 6) continue;
+      let cur = acc.get(idx);
+      if (!cur) { cur = [0, 0, 0, 0, 0, 0]; acc.set(idx, cur); }
+      for (let c = 0; c < 6; c++) cur[c] += v[c];
+    }
+  }
+  const busList = (Array.isArray(buses) && buses.length)
+    ? buses.filter(b => b && !b.v && b.l > 0)
+    : [{ s: 0, l: Math.max(1, totalCount || 1), v: 0 }];
+  const ranges = [];
+  for (const b of busList) {
+    const bStart = b.s | 0, bEnd = bStart + (b.l | 0);
+    const busSumR = [0, 0, 0], busSumG = [0, 0, 0];
+    const classified = [];
+    for (const [idx, v] of acc.entries()) {
+      if (idx < bStart || idx >= bEnd) continue;
+      busSumR[0] += v[0]; busSumR[1] += v[1]; busSumR[2] += v[2];
+      busSumG[0] += v[3]; busSumG[1] += v[4]; busSumG[2] += v[5];
+      const sr = pickChromaChannel([v[0], v[1], v[2]], 20, 1.25);
+      const sg = pickChromaChannel([v[3], v[4], v[5]], 20, 1.25);
+      if (sr >= 0 && sg >= 0 && sr !== sg) {
+        classified.push({ idx, code: sr * 3 + sg, r: sr, g: sg });
+      }
+    }
+    classified.sort((a, c) => a.idx - c.idx);
+
+    // Conservative detection of series-chained mixed-order strips inside one bus
+    let splitRanges = null;
+    if (classified.length >= 20) {
+      const n = classified.length;
+      const smooth = new Array(n);
+      for (let i = 0; i < n; i++) {
+        const w0 = Math.max(0, i - 3), w1 = Math.min(n - 1, i + 3);
+        const cnt = {};
+        let bestC = classified[i].code, bestN = 0;
+        for (let j = w0; j <= w1; j++) {
+          const cd = classified[j].code;
+          cnt[cd] = (cnt[cd] || 0) + 1;
+          if (cnt[cd] > bestN) { bestN = cnt[cd]; bestC = cd; }
+        }
+        smooth[i] = bestC;
+      }
+      const runs = [];
+      for (let i = 0; i < n; i++) {
+        const cd = smooth[i];
+        if (!runs.length || runs[runs.length - 1].code !== cd) runs.push({ code: cd, a: i, b: i });
+        else runs[runs.length - 1].b = i;
+      }
+      while (runs.length > 1) {
+        let minIdx = -1, minLen = 10;
+        for (let r = 0; r < runs.length; r++) {
+          const rl = runs[r].b - runs[r].a + 1;
+          if (rl < minLen) { minLen = rl; minIdx = r; }
+        }
+        if (minIdx < 0) break;
+        if (minIdx === 0) { runs[1].a = runs[0].a; runs.splice(0, 1); }
+        else if (minIdx === runs.length - 1) { runs[minIdx - 1].b = runs[minIdx].b; runs.splice(minIdx, 1); }
+        else {
+          const leftL = runs[minIdx - 1].b - runs[minIdx - 1].a;
+          const rightL = runs[minIdx + 1].b - runs[minIdx + 1].a;
+          if (leftL >= rightL) runs[minIdx - 1].b = runs[minIdx].b;
+          else runs[minIdx + 1].a = runs[minIdx].a;
+          runs.splice(minIdx, 1);
+        }
+        for (let r = 1; r < runs.length; r++) {
+          if (runs[r].code === runs[r - 1].code) { runs[r - 1].b = runs[r].b; runs.splice(r, 1); r--; }
+        }
+      }
+      if (runs.length >= 2) {
+        let allStrong = true;
+        for (const rn of runs) {
+          const rl = rn.b - rn.a + 1;
+          let agree = 0;
+          for (let j = rn.a; j <= rn.b; j++) if (classified[j].code === rn.code) agree++;
+          if (rl < 10 || (agree / rl) < 0.78) { allStrong = false; break; }
+        }
+        if (allStrong) {
+          splitRanges = [];
+          let curS = bStart;
+          for (let r = 0; r < runs.length; r++) {
+            const rn = runs[r];
+            const nextS = (r + 1 < runs.length)
+              ? Math.floor((classified[rn.b].idx + classified[runs[r + 1].a].idx + 1) / 2)
+              : bEnd;
+            const segE = Math.max(curS + 1, Math.min(bEnd, nextS));
+            splitRanges.push({ start: curS, len: segE - curS, r: Math.floor(rn.code / 3), g: rn.code % 3 });
+            curS = segE;
+          }
+        }
+      }
+    }
+
+    if (splitRanges) {
+      ranges.push(...splitRanges);
+    } else {
+      const sr = pickChromaChannel(busSumR, 35, 1.22);
+      const sg = pickChromaChannel(busSumG, 35, 1.22);
+      if (sr >= 0 && sg >= 0 && sr !== sg) {
+        ranges.push({ start: bStart, len: bEnd - bStart, r: sr, g: sg });
+      }
+    }
+  }
+  if (!ranges.length && fallbackProbe && fallbackProbe.r >= 0 && fallbackProbe.g >= 0 && fallbackProbe.r !== fallbackProbe.g) {
+    ranges.push({ start: 0, len: Math.max(1, totalCount || 1), r: fallbackProbe.r, g: fallbackProbe.g });
+  }
+  return ranges;
+}
+
+function encodeColorRanges(ranges) {
+  if (!Array.isArray(ranges) || !ranges.length) return '';
+  return ranges.map(x => `${x.start}-${x.len}:${x.r}${x.g}`).join(',');
+}
+
+function parseBusesQuery(str) {
+  if (!str) return [];
+  const out = [];
+  for (const part of String(str).split(',')) {
+    const m = /^(\d+)-(\d+)(v?)$/.exec(part.trim());
+    if (m) out.push({ s: parseInt(m[1], 10), l: parseInt(m[2], 10), v: m[3] ? 1 : 0 });
+  }
+  return out;
+}
+
 function bytesToBase64Url(u8) {
   let bin = '';
   for (let i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]);
@@ -2027,6 +2227,7 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
   const qHost = qParams.get('host');
   const qCount = parseInt(qParams.get('n') || '', 10) || 0;
   const qSlotMs = parseInt(qParams.get('ms') || '', 10) || 0;
+  const qBuses = parseBusesQuery(qParams.get('b') || '');
   const rawBack = (qParams.get('back') || '').trim();
   const safeBack = /^https?:\/\/[^/\s]+\/tree$/i.test(rawBack) ? rawBack : '';
   const isRemote = !!qHost || !!safeBack || location.hostname.endsWith('github.io') || location.protocol === 'file:';
@@ -2296,8 +2497,42 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     await refreshAll(false);
   }
   async function maybeOfferColorFix(probe) {
-    if (!probe || probe.r === undefined || probe.g === undefined || (probe.r === 0 && probe.g === 1)) return;
+    if (!probe) return;
     try {
+      if (typeof probe === 'string') {
+        const info = await apiJson(`/api/tree3d/colororder?ranges=${encodeURIComponent(probe)}`);
+        if (!info || !info.needsChange) return;
+        const lines = [];
+        for (const bc of (info.busChanges || [])) {
+          const pinTxt = bc.pin >= 0 ? ('GPIO ' + bc.pin) : L('выход','bus');
+          lines.push(L(
+            `• Лента #${bc.i + 1} (${pinTxt}, LED ${bc.start}–${bc.start + bc.len - 1}): ${bc.currentName} → ${bc.suggestedName}`,
+            `• Strip #${bc.i + 1} (${pinTxt}, LED ${bc.start}–${bc.start + bc.len - 1}): ${bc.currentName} → ${bc.suggestedName}`
+          ));
+        }
+        for (const cc of (info.comChanges || [])) {
+          lines.push(L(
+            `• Участок LED ${cc.start}–${cc.start + cc.len - 1} (в цепочке): ${cc.currentName} → ${cc.suggestedName}`,
+            `• Chained segment LED ${cc.start}–${cc.start + cc.len - 1}: ${cc.currentName} → ${cc.suggestedName}`
+          ));
+        }
+        if (!lines.length && info.comDirty) {
+          lines.push(L('• Очистка устаревших переопределений порядка цветов', '• Clear obsolete color order overrides'));
+        }
+        const ok = confirm(L(
+          `Обнаружен неверный порядок цветов на гирляндах:\n\n${lines.join('\n')}\n\nПрименить эти изменения и сохранить?`,
+          `Wrong LED color order detected on strips:\n\n${lines.join('\n')}\n\nApply these changes and save?`
+        ));
+        if (!ok) return;
+        const q = `buses=${encodeURIComponent(info.applyBuses || '')}&com=${encodeURIComponent(info.applyCom || '')}&setCom=${info.comDirty ? 1 : 0}`;
+        const res = await apiJson(`/api/tree3d/colororder?${q}`, {});
+        if (res && res.ok) {
+          await refreshAll(false);
+          toast(L('Порядок цветов обновлён и сохранён!','LED color order updated and saved!'));
+        }
+        return;
+      }
+      if (probe.r === undefined || probe.g === undefined || (probe.r === 0 && probe.g === 1)) return;
       const info = await apiJson(`/api/tree3d/colororder?r=${probe.r}&g=${probe.g}`);
       if (!info || !info.needsChange) return;
       const ok = confirm(L(
@@ -2799,7 +3034,11 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
 
   function buildOnlineUrl(cnt, ms) {
     const back = location.origin + '/tree';
-    return HTTPS_STUDIO + '?n=' + encodeURIComponent(cnt) + '&ms=' + encodeURIComponent(ms) + '&back=' + encodeURIComponent(back) + '#scan';
+    let bPart = '';
+    if (treeInfo && Array.isArray(treeInfo.buses) && treeInfo.buses.length) {
+      bPart = '&b=' + encodeURIComponent(treeInfo.buses.map(x => `${x.s}-${x.l}${x.v ? 'v' : ''}`).join(','));
+    }
+    return HTTPS_STUDIO + '?n=' + encodeURIComponent(cnt) + '&ms=' + encodeURIComponent(ms) + bPart + '&back=' + encodeURIComponent(back) + '#scan';
   }
 
   $('bStartOnline').onclick = async () => {
@@ -2991,8 +3230,9 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
       if (dots.length < 10) {
         throw new Error(L('Найдено мало диодов (' + dots.length + '). Держите телефон неподвижно и приглушите свет в комнате.','Too few LEDs found (' + dots.length + '). Hold phone steady in dimmer room.'));
       }
+      const ledProbes = sampleLedColorProbes(dark, probeR, probeG, samp.width, samp.height, pts);
       capturedViews.push({
-        size: [samp.width, samp.height], count, top: finalMarks[0], base: finalMarks[1], points: pts, method: 'online-white'
+        size: [samp.width, samp.height], count, top: finalMarks[0], base: finalMarks[1], points: pts, method: 'online-white', ledProbes
       });
       renderViewsList();
       marks = [];
@@ -3082,10 +3322,11 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
         ver.add(c, await grabT(sync.tMask0 + (2 * bits + 2 * c) * sync.slotSec), await grabT(sync.tMask0 + (2 * bits + 2 * c + 1) * sync.slotSec));
         $('vidProg').value = 0.45 + 0.55 * ((bits + c + 1) / tot);
       }
+      let vProbeR = null, vProbeG = null;
       if (sync.proto === 2) {
-        const pr = await grabT(sync.tMask0 + (2 * tot) * sync.slotSec);
-        const pg = await grabT(sync.tMask0 + (2 * tot + 1) * sync.slotSec);
-        const sr = detectDominantChannel(dark, pr), sg = detectDominantChannel(dark, pg);
+        vProbeR = await grabT(sync.tMask0 + (2 * tot) * sync.slotSec);
+        vProbeG = await grabT(sync.tMask0 + (2 * tot + 1) * sync.slotSec);
+        const sr = detectDominantChannel(dark, vProbeR), sg = detectDominantChannel(dark, vProbeG);
         if (sr >= 0 && sg >= 0 && sr !== sg) detectedColorProbe = {r: sr, g: sg};
       }
       const cands = dec.candidates(ver);
@@ -3096,8 +3337,9 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
       const vDots = Object.values(pts);
       drawOverlay(vidOvCtx, vidOv, finalMarks, vDots);
       if (vDots.length < 10) throw new Error(L('Найдено меньше 10 LED (' + vDots.length + ').','Found fewer than 10 LEDs (' + vDots.length + ').'));
+      const ledProbes = (vProbeR && vProbeG) ? sampleLedColorProbes(dark, vProbeR, vProbeG, samp.width, samp.height, pts) : null;
       capturedViews.push({
-        size: [samp.width, samp.height], count, top: finalMarks[0], base: finalMarks[1], points: pts, method: 'video-white'
+        size: [samp.width, samp.height], count, top: finalMarks[0], base: finalMarks[1], points: pts, method: 'video-white', ledProbes
       });
       renderViewsList();
       $('vidProg').value = 1;
@@ -3152,16 +3394,19 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
         interpolate: $('interpChk').checked
       });
       const bin = encodeTR3D(map);
+      const busesForColor = (treeInfo && Array.isArray(treeInfo.buses) && treeInfo.buses.length) ? treeInfo.buses : qBuses;
+      const rco = encodeColorRanges(analyzeColorOrderRanges(capturedViews, busesForColor, map.count, detectedColorProbe));
       if (safeBack && bin.length <= 17000) {
-        // Zero-Mixed-Content return straight back to ESP HTTP /tree#save=...(&co=RG)
+        // Zero-Mixed-Content return straight back to ESP HTTP /tree#save=...(&rco=...)
         if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
         toast(L('Возвращаюсь в контроллер и сохраняю 3D-карту…','Returning to controller to save 3D map…'));
-        const coPart = detectedColorProbe ? ('&co=' + detectedColorProbe.r + '' + detectedColorProbe.g) : '';
+        const coPart = rco ? ('&rco=' + encodeURIComponent(rco)) : (detectedColorProbe ? ('&co=' + detectedColorProbe.r + '' + detectedColorProbe.g) : '');
         location.href = safeBack + '#save=' + bytesToBase64Url(bin) + coPart;
         return;
       }
       await uploadBinaryMapToEsp(bin);
-      if (detectedColorProbe) await maybeOfferColorFix(detectedColorProbe);
+      if (rco) await maybeOfferColorFix(rco);
+      else if (detectedColorProbe) await maybeOfferColorFix(detectedColorProbe);
       showTab('map');
     } catch (e) { toast(e.message, true); }
   };
@@ -3817,8 +4062,11 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
       if (raw.length >= 20 && new DataView(raw.buffer, raw.byteOffset, 4).getUint32(0, true) === TR3D_MAGIC) {
         pendingSaveBin = raw;
       }
+      const rco = hp.get('rco') || '';
       const co = hp.get('co') || '';
-      if (/^[0-2]{2}$/.test(co) && co[0] !== co[1]) {
+      if (/^\d+-\d+:[0-2]{2}(,\d+-\d+:[0-2]{2})*$/.test(rco)) {
+        pendingColorProbe = rco;
+      } else if (/^[0-2]{2}$/.test(co) && co[0] !== co[1]) {
         pendingColorProbe = {r: parseInt(co[0], 10), g: parseInt(co[1], 10)};
       }
     } catch (e) { toast(L('Некорректные данные карты: ','Invalid map data: ') + e.message, true); }

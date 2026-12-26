@@ -340,6 +340,27 @@ struct Tree3DMapStreamState {
   bool useLoaded = false;
 };
 
+static const char* const kTree3dOrderNames[6] = {"GRB", "RGB", "BRG", "RBG", "BGR", "GBR"};
+static const uint8_t kTree3dOrderWire[6][3] = {
+  {1, 0, 2}, {0, 1, 2}, {2, 0, 1}, {0, 2, 1}, {2, 1, 0}, {1, 2, 0}
+};
+
+static uint8_t tree3dSolveColorOrder(uint8_t curOrder, int seenR, int seenG) {
+  curOrder &= 0x0Fu;
+  if (curOrder > COL_ORDER_MAX) curOrder = COL_ORDER_GRB;
+  if (seenR < 0 || seenR > 2 || seenG < 0 || seenG > 2 || seenR == seenG) return curOrder;
+  const uint8_t S[3] = {uint8_t(seenR), uint8_t(seenG), uint8_t(3 - seenR - seenG)};
+  const uint8_t phys[3] = {
+    S[kTree3dOrderWire[curOrder][0]],
+    S[kTree3dOrderWire[curOrder][1]],
+    S[kTree3dOrderWire[curOrder][2]]
+  };
+  for (uint8_t o = 0; o <= COL_ORDER_MAX; ++o) {
+    if (kTree3dOrderWire[o][0] == phys[0] && kTree3dOrderWire[o][1] == phys[1] && kTree3dOrderWire[o][2] == phys[2]) return o;
+  }
+  return curOrder;
+}
+
 void tree3dRegisterRoutes(AsyncWebServer& server) {
   server.on(F("/api/tree3d/info"), HTTP_GET, [](AsyncWebServerRequest* request) {
     AsyncResponseStream* res = request->beginResponseStream(FPSTR(CONTENT_TYPE_JSON));
@@ -348,7 +369,7 @@ void tree3dRegisterRoutes(AsyncWebServer& server) {
       PSTR("{\"version\":1,\"tree3dEnabled\":%s,\"hasMap\":%s,\"flatMode\":%s,\"densityScale\":%.2f,\"count\":%u,\"mapped\":%u,\"interpolated\":%u,"
            "\"views\":%u,\"treeHeightCm\":%u,\"medianErrorPx\":%.2f,\"maxLeds\":%u,"
            "\"stripCount\":%u,\"scanActive\":%s,\"seqActive\":%s,\"pinSet\":%s,\"pinRequired\":%s,"
-           "\"treeModeFirst\":%u,\"treeModeCount\":%u}"),
+           "\"treeModeFirst\":%u,\"treeModeCount\":%u,\"buses\":["),
       tree3dIsEnabled() ? "true" : "false",
       tree3dMap.loaded ? "true" : "false",
       tree3dMap.flatMode ? "true" : "false",
@@ -368,6 +389,25 @@ void tree3dRegisterRoutes(AsyncWebServer& server) {
       FX_MODE_TREE3D_FIRST,
       Tree3DEffects::Count
     );
+    const uint8_t nBusses = BusManager::getNumBusses();
+    bool firstBus = true;
+    for (uint8_t i = 0; i < nBusses; ++i) {
+      Bus* bus = BusManager::getBus(i);
+      if (!bus || bus->isPlaceholder() || !bus->getLength()) continue;
+      if (!firstBus) res->write(',');
+      firstBus = false;
+      uint8_t pins[OUTPUT_MAX_PINS] = {255};
+      const bool virt = bus->isVirtual();
+      const int pinNum = (!virt && bus->getPins(pins) > 0) ? int(pins[0]) : -1;
+      const uint8_t co = bus->getColorOrder() & 0x0Fu;
+      res->printf_P(
+        PSTR("{\"i\":%u,\"pin\":%d,\"s\":%u,\"l\":%u,\"o\":%u,\"n\":\"%s\",\"v\":%u,\"rgb\":%u}"),
+        unsigned(i), pinNum, unsigned(bus->getStart()), unsigned(bus->getLength()),
+        unsigned(co), kTree3dOrderNames[co <= COL_ORDER_MAX ? co : 0],
+        virt ? 1u : 0u, bus->hasRGB() ? 1u : 0u
+      );
+    }
+    res->print(F("]}"));
     request->send(res);
   });
 
@@ -531,49 +571,231 @@ void tree3dRegisterRoutes(AsyncWebServer& server) {
 
   server.on(F("/api/tree3d/scan"), HTTP_POST, handleTree3DScan);
 
-  static const char* const kOrderNames[6] = {"GRB", "RGB", "BRG", "RBG", "BGR", "GBR"};
-  static const uint8_t kOrderWire[6][3] = {
-    {1, 0, 2}, {0, 1, 2}, {2, 0, 1}, {0, 2, 1}, {2, 1, 0}, {1, 2, 0}
-  };
-  auto solveOrder = [](uint8_t curOrder, int seenR, int seenG) -> uint8_t {
-    curOrder &= 0x0Fu;
-    if (curOrder > COL_ORDER_MAX) curOrder = COL_ORDER_GRB;
-    if (seenR < 0 || seenR > 2 || seenG < 0 || seenG > 2 || seenR == seenG) return curOrder;
-    const uint8_t S[3] = {uint8_t(seenR), uint8_t(seenG), uint8_t(3 - seenR - seenG)};
-    const uint8_t phys[3] = {
-      S[kOrderWire[curOrder][0]],
-      S[kOrderWire[curOrder][1]],
-      S[kOrderWire[curOrder][2]]
-    };
-    for (uint8_t o = 0; o <= COL_ORDER_MAX; ++o) {
-      if (kOrderWire[o][0] == phys[0] && kOrderWire[o][1] == phys[1] && kOrderWire[o][2] == phys[2]) return o;
-    }
-    return curOrder;
-  };
-
-  // GET /api/tree3d/colororder?r=<0..2>&g=<0..2> — read-only check before prompting user to change color order
-  server.on(F("/api/tree3d/colororder"), HTTP_GET, [solveOrder](AsyncWebServerRequest* request) {
-    Bus* b0 = BusManager::getBus(0);
-    const uint8_t cur = b0 ? (b0->getColorOrder() & 0x0Fu) : COL_ORDER_GRB;
-    const int sr = request->hasParam(F("r")) ? request->getParam(F("r"))->value().toInt() : -1;
-    const int sg = request->hasParam(F("g")) ? request->getParam(F("g"))->value().toInt() : -1;
-    const uint8_t sug = solveOrder(cur, sr, sg);
+  // GET /api/tree3d/colororder?ranges=start-len:RG,... (per-bus + series-chain check)
+  //  or legacy ?r=<0..2>&g=<0..2> — read-only check before prompting user to change color order
+  server.on(F("/api/tree3d/colororder"), HTTP_GET, [](AsyncWebServerRequest* request) {
     AsyncResponseStream* res = request->beginResponseStream(FPSTR(CONTENT_TYPE_JSON));
-    res->printf_P(
-      PSTR("{\"currentOrder\":%u,\"currentName\":\"%s\",\"suggestedOrder\":%u,\"suggestedName\":\"%s\",\"needsChange\":%s}"),
-      cur, kOrderNames[cur <= COL_ORDER_MAX ? cur : 0],
-      sug, kOrderNames[sug <= COL_ORDER_MAX ? sug : 0],
-      (sug != cur) ? "true" : "false"
-    );
+    if (!request->hasParam(F("ranges"))) {
+      Bus* b0 = BusManager::getBus(0);
+      const uint8_t cur = b0 ? (b0->getColorOrder() & 0x0Fu) : COL_ORDER_GRB;
+      const int sr = request->hasParam(F("r")) ? request->getParam(F("r"))->value().toInt() : -1;
+      const int sg = request->hasParam(F("g")) ? request->getParam(F("g"))->value().toInt() : -1;
+      const uint8_t sug = tree3dSolveColorOrder(cur, sr, sg);
+      res->printf_P(
+        PSTR("{\"currentOrder\":%u,\"currentName\":\"%s\",\"suggestedOrder\":%u,\"suggestedName\":\"%s\",\"needsChange\":%s}"),
+        cur, kTree3dOrderNames[cur <= COL_ORDER_MAX ? cur : 0],
+        sug, kTree3dOrderNames[sug <= COL_ORDER_MAX ? sug : 0],
+        (sug != cur) ? "true" : "false"
+      );
+      request->send(res);
+      return;
+    }
+
+    struct ProbeRange { uint16_t start, len; uint8_t seenR, seenG; };
+    struct BusChange { uint8_t i; int pin; uint16_t start, len; uint8_t cur, sug; };
+    struct ComChange { uint16_t start, len; uint8_t cur, sug; };
+
+    ProbeRange pr[20];
+    uint8_t nPr = 0;
+    const String raw = request->getParam(F("ranges"))->value();
+    int pos = 0;
+    while (pos < int(raw.length()) && nPr < 20) {
+      int comma = raw.indexOf(',', pos);
+      if (comma < 0) comma = int(raw.length());
+      const int dash = raw.indexOf('-', pos);
+      const int colon = raw.indexOf(':', pos);
+      if (dash > pos && colon > dash + 1 && colon + 2 < comma) {
+        const long st = raw.substring(pos, dash).toInt();
+        const long ln = raw.substring(dash + 1, colon).toInt();
+        const int sr = raw[colon + 1] - '0';
+        const int sg = raw[colon + 2] - '0';
+        if (st >= 0 && st < 65535 && ln > 0 && ln <= 65535 && sr >= 0 && sr <= 2 && sg >= 0 && sg <= 2 && sr != sg) {
+          pr[nPr++] = {uint16_t(st), uint16_t(ln), uint8_t(sr), uint8_t(sg)};
+        }
+      }
+      pos = comma + 1;
+    }
+
+    const ColorOrderMap& curCom = BusManager::getColorOrderMap();
+    const uint8_t nBusses = BusManager::getNumBusses();
+    bool busTouched[32] = {};
+    BusChange busChanges[16];
+    uint8_t nBusChg = 0;
+    ColorOrderMapEntry targetCom[WLED_MAX_COLOR_ORDER_MAPPINGS];
+    uint8_t nTargetCom = 0;
+    ComChange comChanges[WLED_MAX_COLOR_ORDER_MAPPINGS];
+    uint8_t nComChg = 0;
+
+    for (uint8_t bi = 0; bi < nBusses && bi < 32; ++bi) {
+      Bus* bus = BusManager::getBus(bi);
+      if (!bus || bus->isVirtual() || bus->isPlaceholder() || !bus->hasRGB() || !bus->getLength()) continue;
+      const uint16_t bStart = bus->getStart();
+      const uint16_t bEnd = uint16_t(bStart + bus->getLength());
+      const uint8_t bCur = bus->getColorOrder() & 0x0Fu;
+
+      struct SubSeg { uint16_t s, l; uint8_t cur, sug; };
+      SubSeg subs[16];
+      uint8_t nSubs = 0;
+      uint32_t ordLen[6] = {};
+      for (uint8_t k = 0; k < nPr && nSubs < 16; ++k) {
+        const uint32_t pStart = pr[k].start;
+        const uint32_t pEnd = pStart + pr[k].len;
+        const uint32_t ovS = (pStart > bStart) ? pStart : bStart;
+        const uint32_t ovE = (pEnd < bEnd) ? pEnd : bEnd;
+        if (ovE <= ovS) continue;
+        const uint8_t curPix = curCom.getPixelColorOrder(uint16_t(ovS), bCur) & 0x0Fu;
+        const uint8_t sug = tree3dSolveColorOrder(curPix, pr[k].seenR, pr[k].seenG);
+        subs[nSubs++] = {uint16_t(ovS), uint16_t(ovE - ovS), curPix, sug};
+        if (sug <= COL_ORDER_MAX) ordLen[sug] += (ovE - ovS);
+      }
+      if (!nSubs) continue;
+      busTouched[bi] = true;
+
+      uint8_t baseSug = bCur;
+      uint32_t bestLen = 0;
+      for (uint8_t o = 0; o <= COL_ORDER_MAX; ++o) {
+        if (ordLen[o] > bestLen || (ordLen[o] == bestLen && ordLen[o] > 0 && o == bCur)) {
+          bestLen = ordLen[o];
+          baseSug = o;
+        }
+      }
+      if (baseSug != bCur && nBusChg < 16) {
+        uint8_t pins[OUTPUT_MAX_PINS] = {255};
+        const int pinNum = (bus->getPins(pins) > 0) ? int(pins[0]) : -1;
+        busChanges[nBusChg++] = {bi, pinNum, bStart, bus->getLength(), bCur, baseSug};
+      }
+      for (uint8_t k = 0; k < nSubs; ++k) {
+        if (subs[k].sug != baseSug && nTargetCom < WLED_MAX_COLOR_ORDER_MAPPINGS) {
+          targetCom[nTargetCom++] = {subs[k].s, subs[k].l, subs[k].sug};
+        }
+        if (subs[k].sug != subs[k].cur && (subs[k].sug != baseSug || subs[k].cur != bCur) && nComChg < WLED_MAX_COLOR_ORDER_MAPPINGS) {
+          comChanges[nComChg++] = {subs[k].s, subs[k].l, subs[k].cur, subs[k].sug};
+        }
+      }
+    }
+
+    // Preserve existing ColorOrderMap entries on untouched buses
+    for (uint8_t c = 0; c < curCom.count() && nTargetCom < WLED_MAX_COLOR_ORDER_MAPPINGS; ++c) {
+      const ColorOrderMapEntry* e = curCom.get(c);
+      if (!e || !e->len) continue;
+      const uint32_t eStart = e->start, eEnd = eStart + e->len;
+      bool touches = false;
+      for (uint8_t bi = 0; bi < nBusses && bi < 32; ++bi) {
+        if (!busTouched[bi]) continue;
+        Bus* bus = BusManager::getBus(bi);
+        if (!bus) continue;
+        const uint32_t bStart = bus->getStart(), bEnd = bStart + bus->getLength();
+        if (eStart < bEnd && eEnd > bStart) { touches = true; break; }
+      }
+      if (!touches) targetCom[nTargetCom++] = *e;
+    }
+
+    bool comDirty = (nTargetCom != curCom.count());
+    if (!comDirty) {
+      for (uint8_t c = 0; c < nTargetCom; ++c) {
+        const ColorOrderMapEntry* e = curCom.get(c);
+        if (!e || e->start != targetCom[c].start || e->len != targetCom[c].len || (e->colorOrder & 0x0Fu) != (targetCom[c].colorOrder & 0x0Fu)) {
+          comDirty = true;
+          break;
+        }
+      }
+    }
+    const bool needsChange = (nBusChg > 0) || comDirty;
+
+    res->printf_P(PSTR("{\"needsChange\":%s,\"comDirty\":%s,\"busChanges\":["),
+      needsChange ? "true" : "false", comDirty ? "true" : "false");
+    for (uint8_t k = 0; k < nBusChg; ++k) {
+      if (k) res->write(',');
+      const BusChange& bc = busChanges[k];
+      res->printf_P(PSTR("{\"i\":%u,\"pin\":%d,\"start\":%u,\"len\":%u,\"currentOrder\":%u,\"currentName\":\"%s\",\"suggestedOrder\":%u,\"suggestedName\":\"%s\"}"),
+        unsigned(bc.i), bc.pin, unsigned(bc.start), unsigned(bc.len),
+        unsigned(bc.cur), kTree3dOrderNames[bc.cur <= COL_ORDER_MAX ? bc.cur : 0],
+        unsigned(bc.sug), kTree3dOrderNames[bc.sug <= COL_ORDER_MAX ? bc.sug : 0]);
+    }
+    res->print(F("],\"comChanges\":["));
+    for (uint8_t k = 0; k < nComChg; ++k) {
+      if (k) res->write(',');
+      const ComChange& cc = comChanges[k];
+      res->printf_P(PSTR("{\"start\":%u,\"len\":%u,\"currentOrder\":%u,\"currentName\":\"%s\",\"suggestedOrder\":%u,\"suggestedName\":\"%s\"}"),
+        unsigned(cc.start), unsigned(cc.len),
+        unsigned(cc.cur), kTree3dOrderNames[cc.cur <= COL_ORDER_MAX ? cc.cur : 0],
+        unsigned(cc.sug), kTree3dOrderNames[cc.sug <= COL_ORDER_MAX ? cc.sug : 0]);
+    }
+    res->print(F("],\"applyBuses\":\""));
+    for (uint8_t k = 0; k < nBusChg; ++k) {
+      if (k) res->write(',');
+      res->printf_P(PSTR("%u:%u"), unsigned(busChanges[k].i), unsigned(busChanges[k].sug));
+    }
+    res->print(F("\",\"applyCom\":\""));
+    for (uint8_t k = 0; k < nTargetCom; ++k) {
+      if (k) res->write(',');
+      res->printf_P(PSTR("%u-%u:%u"), unsigned(targetCom[k].start), unsigned(targetCom[k].len), unsigned(targetCom[k].colorOrder & 0x0Fu));
+    }
+    res->print(F("\"}"));
     request->send(res);
   });
 
-  // POST /api/tree3d/colororder?order=<0..5> — applies user-confirmed LED color order and saves cfg.json
+  // POST /api/tree3d/colororder — applies user-confirmed per-bus / ColorOrderMap (or legacy single order) and saves cfg.json
   server.on(F("/api/tree3d/colororder"), HTTP_POST, [](AsyncWebServerRequest* request) {
     if (tree3dPinLocked()) {
       request->send(401, FPSTR(CONTENT_TYPE_JSON), F("{\"error\":\"PIN required\"}"));
       return;
     }
+    if (request->hasParam(F("buses")) || request->hasParam(F("setCom"))) {
+      uint8_t updatedBuses = 0;
+      const uint8_t nBusses = BusManager::getNumBusses();
+      if (request->hasParam(F("buses"))) {
+        const String bs = request->getParam(F("buses"))->value();
+        int pos = 0;
+        while (pos < int(bs.length())) {
+          int comma = bs.indexOf(',', pos);
+          if (comma < 0) comma = int(bs.length());
+          const int colon = bs.indexOf(':', pos);
+          if (colon > pos && colon + 1 < comma) {
+            const int bi = bs.substring(pos, colon).toInt();
+            const int ord = bs.substring(colon + 1, comma).toInt();
+            if (bi >= 0 && bi < int(nBusses) && ord >= 0 && ord <= COL_ORDER_MAX) {
+              Bus* bus = BusManager::getBus(uint8_t(bi));
+              if (bus && !bus->isVirtual() && !bus->isPlaceholder() && bus->hasRGB()) {
+                bus->setColorOrder((bus->getColorOrder() & 0xF0u) | uint8_t(ord));
+                updatedBuses++;
+              }
+            }
+          }
+          pos = comma + 1;
+        }
+      }
+      if (request->hasParam(F("setCom")) && request->getParam(F("setCom"))->value() == F("1")) {
+        ColorOrderMap& com = BusManager::getColorOrderMap();
+        com.reset();
+        if (request->hasParam(F("com"))) {
+          const String cs = request->getParam(F("com"))->value();
+          int pos = 0;
+          while (pos < int(cs.length())) {
+            int comma = cs.indexOf(',', pos);
+            if (comma < 0) comma = int(cs.length());
+            const int dash = cs.indexOf('-', pos);
+            const int colon = cs.indexOf(':', pos);
+            if (dash > pos && colon > dash + 1 && colon + 1 < comma) {
+              const long st = cs.substring(pos, dash).toInt();
+              const long ln = cs.substring(dash + 1, colon).toInt();
+              const int ord = cs.substring(colon + 1, comma).toInt();
+              if (st >= 0 && st < 65535 && ln > 0 && ln <= 65535 && ord >= 0 && ord <= COL_ORDER_MAX) {
+                com.add(uint16_t(st), uint16_t(ln), uint8_t(ord));
+              }
+            }
+            pos = comma + 1;
+          }
+        }
+      }
+      configNeedsWrite = true;
+      AsyncResponseStream* res = request->beginResponseStream(FPSTR(CONTENT_TYPE_JSON));
+      res->printf_P(PSTR("{\"ok\":true,\"updatedBuses\":%u,\"comCount\":%u}"),
+        unsigned(updatedBuses), unsigned(BusManager::getColorOrderMap().count()));
+      request->send(res);
+      return;
+    }
+
     if (!request->hasParam(F("order"))) {
       request->send(400, FPSTR(CONTENT_TYPE_JSON), F("{\"error\":\"Missing order\"}"));
       return;
@@ -586,11 +808,13 @@ void tree3dRegisterRoutes(AsyncWebServer& server) {
     const uint8_t nBusses = BusManager::getNumBusses();
     for (uint8_t i = 0; i < nBusses; ++i) {
       Bus* bus = BusManager::getBus(i);
-      if (bus) bus->setColorOrder((bus->getColorOrder() & 0xF0u) | uint8_t(ord));
+      if (bus && !bus->isVirtual() && !bus->isPlaceholder() && bus->hasRGB()) {
+        bus->setColorOrder((bus->getColorOrder() & 0xF0u) | uint8_t(ord));
+      }
     }
     configNeedsWrite = true;
     AsyncResponseStream* res = request->beginResponseStream(FPSTR(CONTENT_TYPE_JSON));
-    res->printf_P(PSTR("{\"ok\":true,\"order\":%u,\"name\":\"%s\"}"), unsigned(ord), kOrderNames[ord]);
+    res->printf_P(PSTR("{\"ok\":true,\"order\":%u,\"name\":\"%s\"}"), unsigned(ord), kTree3dOrderNames[ord]);
     request->send(res);
   });
 }

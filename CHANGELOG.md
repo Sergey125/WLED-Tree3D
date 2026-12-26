@@ -1,5 +1,12 @@
 # Changelog — WLED-Tree3D
 
+## v1.2.6 (2026-12-26)
+
+- **Automatic Per-Strip & Chained Color-Order Calibration (`tree3d.cpp`, `tree3d.htm`)**:
+  - Multi-strip trees on **2, 3, 4…8 different GPIO pins** now auto-detect and calibrate the real color order (`RGB` / `GRB` / `BRG` / `RBG` / `BGR` / `GBR`) **independently for every physical bus** by sampling each decoded LED's halo across all captured views (ignoring blown-out white cores and skipping virtual DDP buses).
+  - **Series-chained mixed-order strips (`DOUT → DIN`) on a single pin** are also detected automatically and configured via WLED's built-in `ColorOrderMap` overrides (`hw.com` in `cfg.json`), with conservative outlier filtering so uniform strips never false-split.
+  - Before applying any changes, the UI lists every GPIO output and/or chained LED range to be updated and asks for user confirmation; works across both HTTP `/tree` and Zero-Mixed-Content HTTPS Studio (`&b=...` / `#save=...&rco=...`).
+
 ## v1.2.5 (2026-12-26)
 
 - **First-Time Quick Setup Wizard (`/tree`)**:

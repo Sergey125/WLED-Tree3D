@@ -13,7 +13,7 @@ const coreMatch = html.match(/<script id="tree3d-core">([\s\S]*?)<\/script>/);
 assert(coreMatch, 'Missing #tree3d-core script block in wled00/data/tree3d.htm');
 
 const core = vm.createContext({
-  Math, Number, Array, Object, Map, Set, Int32Array, Uint8Array, Uint16Array, Float32Array,
+  Math, Number, String, Array, Object, Map, Set, Int32Array, Uint8Array, Uint16Array, Float32Array,
   ArrayBuffer, DataView, Error, parseInt, btoa, atob
 });
 vm.runInContext(coreMatch[1] + '\nObject.assign(globalThis, { PatternDecoder, MusicLevels });', core);
@@ -508,5 +508,97 @@ describe('Tree3D Core JS', () => {
     assert.strictEqual(qWarn.missing, 5);
     const qBad = core.mapQualitySummary({ hasMap: true, count: 100, mapped: 25, interpolated: 25, medianErrorPx: 6.2 }, null);
     assert.strictEqual(qBad.level, 'bad');
+  });
+
+  it('auto-detects per-bus color orders across 4+ strips (multi-view + saturated halos) and series-chained mixed strips', () => {
+    const W = 240, H = 200;
+    const wire = [[1,0,2],[0,1,2],[2,0,1],[0,2,1],[2,1,0],[1,2,0]]; // GRB, RGB, BRG, RBG, BGR, GBR
+    // Simulate LED glow when driven with configured order curOrd but physically wired as physOrd
+    const physChannelForLogical = (curOrd, physOrd, logCh) => {
+      // Logical channel logCh is placed on wire index wIdx where wire[curOrd][wIdx] === logCh
+      const wIdx = wire[curOrd].indexOf(logCh);
+      // Physical LED interprets wire index wIdx as physical color wire[physOrd][wIdx]
+      return wire[physOrd][wIdx];
+    };
+    const renderProbeFrame = (pts, ledPhysOrder, curOrder, logCh) => {
+      const buf = new Uint8Array(W * H * 4);
+      for (let i = 0; i < buf.length; i += 4) { buf[i] = 10; buf[i + 1] = 12; buf[i + 2] = 14; buf[i + 3] = 255; }
+      for (const [k, [cx, cy]] of Object.entries(pts)) {
+        const idx = parseInt(k, 10);
+        const ch = physChannelForLogical(curOrder, ledPhysOrder(idx), logCh);
+        for (let dy = -3; dy <= 3; dy++) {
+          for (let dx = -3; dx <= 3; dx++) {
+            const x = Math.round(cx) + dx, y = Math.round(cy) + dy;
+            if (x < 0 || x >= W || y < 0 || y >= H) continue;
+            const d2 = dx * dx + dy * dy;
+            const o = (y * W + x) * 4;
+            if (d2 <= 1) {
+              // Blown-out saturated white camera core!
+              buf[o] = 255; buf[o + 1] = 255; buf[o + 2] = 252;
+            } else if (d2 <= 9) {
+              // Colored halo around core
+              const amp = Math.round(210 * Math.exp(-d2 / 5.5));
+              buf[o + ch] = Math.min(255, buf[o + ch] + amp);
+            }
+          }
+        }
+      }
+      return buf;
+    };
+    const dark = new Uint8Array(W * H * 4);
+    for (let i = 0; i < dark.length; i += 4) { dark[i] = 10; dark[i + 1] = 12; dark[i + 2] = 14; dark[i + 3] = 255; }
+
+    // Case 1: 4 physical strips on 4 different pins (+ 1 virtual DDP bus skipped), split across 2 views
+    const buses = core.parseBusesQuery('0-40,40-40,80-40,120-40,160-40v');
+    assert.strictEqual(buses.length, 5);
+    assert.strictEqual(buses[4].v, 1);
+    const physOrders = [1, 0, 2, 4]; // Bus0=RGB(1), Bus1=GRB(0), Bus2=BRG(2), Bus3=BGR(4); all currently configured as GRB(0)
+    const busOrderOf = idx => physOrders[Math.min(3, Math.floor(idx / 40))];
+
+    const ptsV1 = {}, ptsV2 = {};
+    for (let i = 0; i < 80; i++) ptsV1[i] = [20 + (i % 10) * 20, 20 + Math.floor(i / 10) * 20];
+    for (let i = 80; i < 160; i++) ptsV2[i] = [20 + ((i - 80) % 10) * 20, 20 + Math.floor((i - 80) / 10) * 20];
+
+    const v1R = renderProbeFrame(ptsV1, busOrderOf, 0, 0);
+    const v1G = renderProbeFrame(ptsV1, busOrderOf, 0, 1);
+    const v2R = renderProbeFrame(ptsV2, busOrderOf, 0, 0);
+    const v2G = renderProbeFrame(ptsV2, busOrderOf, 0, 1);
+
+    const probesV1 = core.sampleLedColorProbes(dark, v1R, v1G, W, H, ptsV1);
+    const probesV2 = core.sampleLedColorProbes(dark, v2R, v2G, W, H, ptsV2);
+    const ranges4 = core.analyzeColorOrderRanges([{ ledProbes: probesV1 }, { ledProbes: probesV2 }], buses, 200);
+    assert.strictEqual(ranges4.length, 4, 'Expected 4 physical bus ranges (virtual bus skipped), got ' + ranges4.length);
+    for (let b = 0; b < 4; b++) {
+      assert.strictEqual(ranges4[b].start, b * 40);
+      assert.strictEqual(ranges4[b].len, 40);
+      const solved = core.solveColorOrder(0, ranges4[b].r, ranges4[b].g);
+      assert.strictEqual(solved, physOrders[b], `Bus ${b} expected order ${physOrders[b]}, got ${solved}`);
+    }
+    const enc = core.encodeColorRanges(ranges4);
+    assert.match(enc, /^0-40:[0-2]{2},40-40:[0-2]{2},80-40:[0-2]{2},120-40:[0-2]{2}$/);
+
+    // Case 2: 2 different strips chained IN SERIES (DOUT->DIN) on 1 single pin (0..39 = RGB, 40..79 = BRG)
+    const chainBus = [{ s: 0, l: 80, v: 0 }];
+    const chainPhys = idx => (idx < 40 ? 1 : 2);
+    const cR = renderProbeFrame(ptsV1, chainPhys, 0, 0);
+    const cG = renderProbeFrame(ptsV1, chainPhys, 0, 1);
+    const cProbes = core.sampleLedColorProbes(dark, cR, cG, W, H, ptsV1);
+    const chainRanges = core.analyzeColorOrderRanges([{ ledProbes: cProbes }], chainBus, 80);
+    assert.strictEqual(chainRanges.length, 2, 'Expected series-chained bus to split into 2 ranges, got ' + JSON.stringify(chainRanges));
+    assert.strictEqual(chainRanges[0].start, 0);
+    assert.strictEqual(chainRanges[0].len, 40);
+    assert.strictEqual(core.solveColorOrder(0, chainRanges[0].r, chainRanges[0].g), 1);
+    assert.strictEqual(chainRanges[1].start, 40);
+    assert.strictEqual(chainRanges[1].len, 40);
+    assert.strictEqual(core.solveColorOrder(0, chainRanges[1].r, chainRanges[1].g), 2);
+
+    // Case 3: Uniform single strip with 2 noisy outlier LEDs must NOT false-split
+    const noisyPhys = idx => (idx === 15 || idx === 52) ? 2 : 1;
+    const nR = renderProbeFrame(ptsV1, noisyPhys, 0, 0);
+    const nG = renderProbeFrame(ptsV1, noisyPhys, 0, 1);
+    const nProbes = core.sampleLedColorProbes(dark, nR, nG, W, H, ptsV1);
+    const noisyRanges = core.analyzeColorOrderRanges([{ ledProbes: nProbes }], chainBus, 80);
+    assert.strictEqual(noisyRanges.length, 1, 'Expected uniform strip with 2 outliers NOT to split');
+    assert.strictEqual(core.solveColorOrder(0, noisyRanges[0].r, noisyRanges[0].g), 1);
   });
 });
