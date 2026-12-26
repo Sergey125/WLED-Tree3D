@@ -64,6 +64,7 @@ struct Tree3DGifCell {
 static std::vector<Tree3DGifCell> s_t3Cells;
 static std::vector<uint16_t> s_t3RowStart;
 static uint16_t s_t3GifW = 0, s_t3GifH = 0, s_t3Start = 0, s_t3Len = 0, s_t3MapCnt = 0;
+static uint32_t s_t3MapRev = 0;
 static bool s_t3MapLoaded = false;
 
 static void clearTree3DGifMap() {
@@ -72,6 +73,7 @@ static void clearTree3DGifMap() {
   s_t3RowStart.clear();
   s_t3RowStart.shrink_to_fit();
   s_t3GifW = s_t3GifH = s_t3Start = s_t3Len = s_t3MapCnt = 0;
+  s_t3MapRev = 0;
   s_t3MapLoaded = false;
 }
 
@@ -80,7 +82,8 @@ static void ensureTree3DGifMap(Segment* seg, uint16_t gw, uint16_t gh) {
   const uint16_t segLen = uint16_t(seg->vLength());
   const uint16_t mapCnt = tree3dMap.loaded ? tree3dMap.header.count : 0;
   if (s_t3GifW == gw && s_t3GifH == gh && s_t3Start == seg->start && s_t3Len == segLen &&
-      s_t3MapLoaded == tree3dMap.loaded && s_t3MapCnt == mapCnt && !s_t3RowStart.empty()) {
+      s_t3MapLoaded == tree3dMap.loaded && s_t3MapCnt == mapCnt &&
+      s_t3MapRev == tree3dMap.revision && !s_t3RowStart.empty()) {
     return;
   }
   s_t3RowStart.assign(size_t(gh) + 1u, 0u);
@@ -109,7 +112,7 @@ static void ensureTree3DGifMap(Segment* seg, uint16_t gw, uint16_t gh) {
   }
   s_t3GifW = gw; s_t3GifH = gh;
   s_t3Start = seg->start; s_t3Len = segLen;
-  s_t3MapLoaded = tree3dMap.loaded; s_t3MapCnt = mapCnt;
+  s_t3MapLoaded = tree3dMap.loaded; s_t3MapCnt = mapCnt; s_t3MapRev = tree3dMap.revision;
 }
 
 static void drawPixelCallbackTree3D(int16_t x, int16_t y, uint8_t red, uint8_t green, uint8_t blue) {

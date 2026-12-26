@@ -82,12 +82,14 @@ public:
   FileHeader header{};
   std::vector<Point> points;
   bool loaded = false;
+  uint32_t revision = 0;
 
   void clear() {
     memset(&header, 0, sizeof(header));
     points.clear();
     points.shrink_to_fit();
     loaded = false;
+    revision++;
   }
 
   bool loadBinary(const uint8_t* data, size_t len) {
@@ -114,6 +116,7 @@ public:
     header = h;
     points.swap(next);
     loaded = true;
+    revision++;
     return true;
   }
 

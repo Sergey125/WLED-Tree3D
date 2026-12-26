@@ -156,7 +156,9 @@ static bool tree3dSaveBinary(const uint8_t* data, size_t len) {
     WLED_FS.remove(FPSTR(s_tree3d_tmp));
     return false;
   }
+  const uint32_t nextRev = tree3dMap.revision + 1u;
   tree3dMap = std::move(next);
+  tree3dMap.revision = nextRev;
   tree3dSetEnabled(true);
   updateFSInfo();
   return true;
@@ -171,6 +173,7 @@ void tree3dHandleWsFrame(const uint8_t* data, size_t len) {
   const uint16_t total = strip.getLengthTotal();
   if (start >= total) return;
 
+  s_seq.active = false;
   realtimeLock(3000, REALTIME_MODE_GENERIC);
   if (realtimeOverride) return;
   strip.setBrightness(255, true);
@@ -205,7 +208,7 @@ static void handleTree3DScan(AsyncWebServerRequest* request) {
       request->send(400, FPSTR(CONTENT_TYPE_JSON), F("{\"error\":\"Strip has 0 LEDs\"}"));
       return;
     }
-    uint16_t slotMs = request->hasParam(F("ms")) ? uint16_t(request->getParam(F("ms"))->value().toInt()) : 220u;
+    uint16_t slotMs = request->hasParam(F("ms")) ? uint16_t(request->getParam(F("ms"))->value().toInt()) : 240u;
     if (slotMs < 140u) slotMs = 140u;
     if (slotMs > 600u) slotMs = 600u;
     uint8_t lvl = request->hasParam(F("lvl")) ? uint8_t(request->getParam(F("lvl"))->value().toInt()) : 190u;
@@ -268,6 +271,27 @@ static void handleTree3DScan(AsyncWebServerRequest* request) {
     for (uint16_t i = 0; i < total; ++i) {
       if (int(i) == idx) setRealtimePixel(i, r, g, b, 0);
       else setRealtimePixel(i, 0, 0, 0, 0);
+    }
+  } else if (op == F("compass")) {
+    // 3-color pure RGB azimuth compass for 1-photo automatic Front + Mirror detection.
+    // Hold 45s realtimeLock so the pattern stays lit while phone opens the native Camera app.
+    const float cDeg = request->hasParam(F("c")) ? request->getParam(F("c"))->value().toFloat() : 0.0f;
+    float wDeg = request->hasParam(F("w")) ? request->getParam(F("w"))->value().toFloat() : 60.0f;
+    if (wDeg < 12.0f) wDeg = 12.0f;
+    if (wDeg > 120.0f) wDeg = 120.0f;
+    uint8_t lvl = request->hasParam(F("lvl")) ? uint8_t(request->getParam(F("lvl"))->value().toInt()) : 230u;
+    if (lvl < 32u) lvl = 32u;
+    realtimeLock(45000, REALTIME_MODE_GENERIC);
+    for (uint16_t i = 0; i < total; ++i) {
+      float x, y, z; bool mapped = false;
+      tree3dMap.getCoord(i, total, x, y, z, mapped);
+      if (!mapped) { setRealtimePixel(i, 0, 0, 0, 0); continue; }
+      float d = Tree3DEffects::fastAtan2(x, z) * 57.2957795f - cDeg;
+      while (d > 180.0f) d -= 360.0f;
+      while (d < -180.0f) d += 360.0f;
+      if (fabsf(d) <= wDeg) setRealtimePixel(i, lvl, 0, 0, 0);     // Sector 0: RED
+      else if (d > 0.0f)    setRealtimePixel(i, 0, lvl, 0, 0);     // Sector 1: GREEN (+az)
+      else                  setRealtimePixel(i, 0, 0, lvl, 0);     // Sector 2: BLUE (-az)
     }
   } else if (op == F("mask")) {
     const int bit = request->hasParam(F("bit")) ? request->getParam(F("bit"))->value().toInt() : 0;

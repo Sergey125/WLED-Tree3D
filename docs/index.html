@@ -163,6 +163,25 @@ audio{width:100%;margin-top:6px;border-radius:12px}
     </div>
 
     <div class="sec">
+      <h3 data-i="frontTitle">Лицевая сторона и зеркальность</h3>
+      <div class="note" data-i="frontHint">Нажмите «Авто по фото» — ёлка загорится 3 цветами (Красный/Зелёный/Синий), сделайте 1 фото спереди и программа сама определит и лицевую сторону, и зеркальность! Либо потяните ползунок вручную: <b>ЗЕЛЁНЫЙ слева · БЕЛАЯ полоса по центру · КРАСНЫЙ справа</b>.</div>
+      <div class="row">
+        <label class="btn ok sm" id="bAutoCompass" style="cursor:pointer"><span data-i="autoCompass">📷 Авто по фото (лицо + зеркало)</span><input id="fCompassPhoto" type="file" accept="image/*" capture="environment" class="hide"></label>
+      </div>
+      <div class="sldwrap">
+        <span class="lbl" data-i="frontLbl">Перед (°)</span>
+        <input id="sFrontDeg" type="range" min="-180" max="180" step="1" value="0">
+        <span class="val" id="vFrontDeg">0°</span>
+      </div>
+      <div class="row">
+        <button class="btn sm" id="bMirrorFront" data-i="mirrorFront">⇄ Отразить зеркально</button>
+        <button class="btn ok sm" id="bSaveFront" disabled data-i="saveFront">Сохранить перед</button>
+        <button class="btn sm" id="bCancelFront" disabled data-i="cancelFront">Стоп подсветки</button>
+      </div>
+      <div class="note" id="frontStatus"></div>
+    </div>
+
+    <div class="sec">
       <h3 data-i="mapFileTitle">Файл 3D-карты и плейлист</h3>
       <div class="row">
         <label class="btn" style="cursor:pointer"><span data-i="impMap">Загрузить map.json</span><input id="fMap" type="file" accept=".json,application/json" class="hide"></label>
@@ -171,7 +190,6 @@ audio{width:100%;margin-top:6px;border-radius:12px}
       </div>
       <div class="row">
         <button class="btn ok" id="bMakePl" data-i="makePl">Создать новогодний 3D-плейлист</button>
-        <button class="btn" id="bSetFront" data-i="setFront">Сделать эту сторону передом</button>
         <a class="btn" id="lPf" href="/pixelforge.htm" data-i="btnPf">Загрузить GIF / Текст (PixelForge)</a>
       </div>
       <div class="note" id="mapMeta">—</div>
@@ -234,7 +252,7 @@ audio{width:100%;margin-top:6px;border-radius:12px}
 
     <div class="sec hide" id="liveCamSec">
       <h3 data-i="camTitle">1. Живой онлайн-сканер камеры (автомакушка)</h3>
-      <div class="note" data-i="camHelp">Наведите камеру на мигающую ёлку вертикально (верх экрана = макушка) и нажмите «Захватить ракурс» — камера сама поймает белый старт маяка (~6 сек на сторону). Повторите с 2–4 сторон.</div>
+      <div class="note" data-i="camHelp">Начните с ЛИЦЕВОЙ стороны ёлки (1-й ракурс = перед!). Держите телефон вертикально (верх = макушка) и нажмите «Захватить ракурс» (~6 сек). Снимите 3–4 стороны вокруг ёлки для высокой точности.</div>
       <div class="row">
         <button class="btn ok" id="bCam" data-i="camStart">Включить камеру</button>
         <button class="btn" id="bCamFlip" disabled data-i="camFlip">Сменить камеру</button>
@@ -243,7 +261,7 @@ audio{width:100%;margin-top:6px;border-radius:12px}
       </div>
       <div class="row">
         <label class="fld"><span data-i="ledCntLbl">Диодов:</span><input id="scanCountInp" type="number" min="12" max="2048" value="100"></label>
-        <label class="fld"><span data-i="slotMs">Слот (мс):</span><input id="seqSlotMs" type="number" min="140" max="500" value="220"></label>
+        <label class="fld"><span data-i="slotMs">Слот (мс):</span><input id="seqSlotMs" type="number" min="140" max="500" value="240"></label>
         <label class="fld"><span data-i="scanBri">Яркость:</span><input id="scanLvl" type="number" min="24" max="255" value="190"></label>
       </div>
       <div class="stage hide" id="stage">
@@ -485,7 +503,7 @@ function selectNearby(candidates, top, base, stepOverHeight = 0.09) {
     for (const pt of candidates[idx]) {
       const dx = pt.x - base[0], dy = pt.y - base[1];
       const v = (dx * ux + dy * uy) / (H * H), h = (-dx * uy + dy * ux) / (H * H);
-      if (v < -0.10 || v > 1.10 || Math.abs(h) > 0.55) continue;
+      if (v < -0.10 || v > 1.10 || Math.abs(h) > 0.70) continue;
       const rew = 1 + Math.min(1, pt.quality / 130);
       const node = {x: pt.x, y: pt.y, index: idx, score: rew, prev: null};
       for (const b of nodes) {
@@ -642,11 +660,73 @@ function reconstructViews(views, opts = {}) {
       const dx = xy[0] - vw.base[0], dy = xy[1] - vw.base[1];
       raw.push({k, idx, u: (dx * rx + dy * ry) / H, v: (dx * vx + dy * vy) / H});
     }
-    const core = raw.filter(o => o.v > 0.15 && o.v < 0.80).map(o => Math.abs(o.u));
-    const maxW = core.length >= 12 ? Math.max(0.18, 1.7 * quantile(core, 0.7)) : 0.55;
+    const allU = raw.map(o => Math.abs(o.u));
+    const maxW = allU.length >= 12 ? Math.min(0.75, Math.max(0.35, 1.45 * quantile(allU, 0.90))) : 0.60;
     const kept = raw.filter(o => Math.abs(o.u) <= maxW && o.v >= -0.08 && o.v <= 1.08);
     return {k, H, obs: kept, map: new Map(kept.map(o => [o.idx, o]))};
   });
+
+  // 1b. Cross-view scale & vertical alignment via robust Theil-Sen regression on shared LEDs!
+  // Eliminates scale/offset drift when autoTopBase sees different topmost/lowest LEDs or camera distance changes.
+  let vA = 0, vB = 1, bestOv = -1;
+  // Prefer View #1 (index 0) as anchor so View #1 naturally defines the +Z front whenever it has >= 8 shared LEDs.
+  for (let b = 1; b < norm.length; b++) {
+    let ov = 0;
+    for (const idx of norm[0].map.keys()) if (norm[b].map.has(idx)) ov++;
+    if (ov > bestOv) { bestOv = ov; vA = 0; vB = b; }
+  }
+  if (bestOv < 8) {
+    bestOv = -1;
+    for (let a = 0; a < norm.length; a++) {
+      for (let b = a + 1; b < norm.length; b++) {
+        let ov = 0;
+        for (const idx of norm[a].map.keys()) if (norm[b].map.has(idx)) ov++;
+        if (ov > bestOv) { bestOv = ov; vA = a; vB = b; }
+      }
+    }
+  }
+  if (bestOv < 8) throw new Error('Слишком мало общих LED между ракурсами (' + bestOv + ').');
+
+  const aligned = new Set([vA]);
+  for (let pass = 0; pass < norm.length; pass++) {
+    let bestK = -1, bestRef = -1, maxShared = 5;
+    for (let k = 0; k < norm.length; k++) {
+      if (aligned.has(k)) continue;
+      for (const ref of aligned) {
+        let sh = 0;
+        for (const idx of norm[k].map.keys()) if (norm[ref].map.has(idx)) sh++;
+        if (sh > maxShared) { maxShared = sh; bestK = k; bestRef = ref; }
+      }
+    }
+    if (bestK < 0) break;
+    const pairs = [];
+    for (const [idx, ok] of norm[bestK].map) {
+      const or = norm[bestRef].map.get(idx);
+      if (or) pairs.push([ok.v, or.v]);
+    }
+    const slopes = [];
+    for (let i = 0; i < pairs.length; i++) {
+      for (let j = i + 1; j < pairs.length; j++) {
+        const dv = pairs[j][0] - pairs[i][0];
+        if (Math.abs(dv) >= 0.12) {
+          const sl = (pairs[j][1] - pairs[i][1]) / dv;
+          if (sl >= 0.5 && sl <= 2.0) slopes.push(sl);
+        }
+      }
+    }
+    if (slopes.length >= 4) {
+      const aScale = Math.max(0.55, Math.min(1.85, quantile(slopes, 0.5)));
+      const bShift = quantile(pairs.map(([vk, vr]) => vr - aScale * vk), 0.5);
+      if (Math.abs(aScale - 1) > 0.04 || Math.abs(bShift) > 0.03) {
+        for (const o of norm[bestK].obs) {
+          o.u *= aScale;
+          o.v = o.v * aScale + bShift;
+        }
+        norm[bestK].H /= aScale;
+      }
+    }
+    aligned.add(bestK);
+  }
 
   const perLed = new Map();
   for (const vw of norm) {
@@ -655,17 +735,6 @@ function reconstructViews(views, opts = {}) {
       perLed.get(o.idx).push(o);
     }
   }
-
-  // 2. Choose initial pair with strongest overlap.
-  let vA = 0, vB = 1, bestOv = -1;
-  for (let a = 0; a < norm.length; a++) {
-    for (let b = a + 1; b < norm.length; b++) {
-      let ov = 0;
-      for (const idx of norm[a].map.keys()) if (norm[b].map.has(idx)) ov++;
-      if (ov > bestOv) { bestOv = ov; vA = a; vB = b; }
-    }
-  }
-  if (bestOv < 8) throw new Error('Слишком мало общих LED между ракурсами (' + bestOv + ').');
 
   // Optional 3rd anchor view to disambiguate camera azimuths globally.
   let vC = -1, bestC = 0;
@@ -745,7 +814,8 @@ function reconstructViews(views, opts = {}) {
             }
           }
           const wirePen = wCnt ? wSum / wCnt : 0.1;
-          const score = vLoss * 6 + 0.015 * Math.pow(circ - 1, 2) + 0.03 * wirePen;
+          const circPen = circ > 2.1 ? 0.015 * Math.pow(circ - 2.1, 2) : 0.002 * Math.pow(circ - 1, 2);
+          const score = vLoss * 6 + circPen + 0.03 * wirePen;
           if (score < bestScore) { bestScore = score; bestInit = {thB: cams[vB].th, thC: 0, rho}; }
         }
       }
@@ -863,16 +933,26 @@ function reconstructViews(views, opts = {}) {
   const spatial = rawRecs.filter(r => {
     const lat = Math.hypot(r.xyz[0], r.xyz[2]), y = r.xyz[1];
     if (y < -0.08 || y > 1.08) return false;
-    const band = rawRecs.filter(o => Math.abs(o.xyz[1] - y) < 0.14).map(o => Math.hypot(o.xyz[0], o.xyz[2]));
+    const band = rawRecs.filter(o => Math.abs(o.xyz[1] - y) < 0.12).map(o => Math.hypot(o.xyz[0], o.xyz[2]));
     if (band.length >= 12) {
       const q25 = quantile(band, 0.25), q75 = quantile(band, 0.75);
-      if (lat > q75 + Math.max(0.045, 1.5 * (q75 - q25))) return false;
+      if (lat > q75 + Math.max(0.06, 1.8 * (q75 - q25))) return false;
     }
     return true;
   });
 
-  // 7. Wire-length DP filter (longest physically valid chain along LED indices).
+  // 7. Adaptive wire-length DP filter (scales automatically to real LED spacing even if treeHeightCm is approximate).
   const n = spatial.length;
+  const adjSteps = [];
+  for (let i = 1; i < n; i++) {
+    if (spatial[i].index - spatial[i - 1].index === 1) {
+      const a = spatial[i - 1].xyz, b = spatial[i].xyz;
+      adjSteps.push(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]));
+    }
+  }
+  const med1 = adjSteps.length >= 4 ? quantile(adjSteps, 0.5) : 0.08;
+  const maxStepNorm = Math.max(maxSpacingCm / treeHeightCm, Math.min(0.24, med1 * 2.4));
+
   const scores = new Int32Array(n).fill(1);
   const totals = spatial.map(r => r.views - r.error_px / 10);
   const prev = new Int32Array(n).fill(-1);
@@ -881,8 +961,8 @@ function reconstructViews(views, opts = {}) {
     let bestJ = -1;
     for (let j = 0; j < end; j++) {
       const p1 = spatial[j].xyz;
-      const distCm = Math.hypot(p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]) * treeHeightCm;
-      if (distCm <= maxSpacingCm * (idx2 - spatial[j].index)) {
+      const distNorm = Math.hypot(p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]);
+      if (distNorm <= maxStepNorm * (idx2 - spatial[j].index)) {
         if (bestJ < 0 || scores[j] > scores[bestJ] || (scores[j] === scores[bestJ] && totals[j] > totals[bestJ])) bestJ = j;
       }
     }
@@ -901,12 +981,72 @@ function reconstructViews(views, opts = {}) {
 
   const medErr = Math.round(quantile(chain.map(r => r.error_px), 0.5) * 100) / 100;
 
-  // 8. Optional linear interpolation of missing LEDs between measured points.
-  let finalPts = chain;
-  if (doInterp && chain.length >= 2) {
+  // 7b. Single-view ray projection: iteratively recover LEDs seen cleanly in 1 camera view (including endpoints).
+  const recByIdx = new Map(chain.map(r => [r.index, r]));
+  for (let pass = 0; pass < 10; pass++) {
+    const knownIdxs = Array.from(recByIdx.keys()).sort((a, b) => a - b);
+    let added = 0;
+    for (let idx = 0; idx < count; idx++) {
+      if (recByIdx.has(idx)) continue;
+      const list = (perLed.get(idx) || []).filter(o => active.has(o.k));
+      if (!list.length) continue;
+      let lo = null, hi = null;
+      for (let m = 0; m < knownIdxs.length; m++) {
+        const ci = knownIdxs[m];
+        if (ci < idx) lo = recByIdx.get(ci);
+        else if (ci > idx && !hi) { hi = recByIdx.get(ci); break; }
+      }
+      if (!lo && !hi) continue;
+      let refP, gap;
+      if (lo && hi) {
+        const span = hi.index - lo.index;
+        gap = Math.min(idx - lo.index, hi.index - idx);
+        if (gap > 2 || span > 8) continue;
+        const t = (idx - lo.index) / span;
+        refP = [lo.xyz[0] + (hi.xyz[0] - lo.xyz[0]) * t, lo.xyz[1] + (hi.xyz[1] - lo.xyz[1]) * t, lo.xyz[2] + (hi.xyz[2] - lo.xyz[2]) * t];
+      } else {
+        const nb = lo || hi;
+        gap = Math.abs(idx - nb.index);
+        if (gap > 2) continue; // Grow endpoints smoothly outward along the real wire
+        refP = nb.xyz;
+      }
+      let bestPt = null, bestDist = Infinity;
+      const maxDev = Math.min(0.20, maxStepNorm * Math.max(1, gap) * 1.35);
+      for (const o of list) {
+        const c = cams[o.k];
+        const ct = Math.cos(c.th), st = Math.sin(c.th);
+        const zc = refP[0] * st + refP[2] * ct;
+        const den = Math.max(0.25, 1 - c.rho * zc);
+        const xc = (o.u - c.du) * den;
+        const y = c.e + (o.v - c.dv - c.e) * den;
+        const x = xc * ct + zc * st;
+        const z = -xc * st + zc * ct;
+        if (y < -0.10 || y > 1.10 || Math.hypot(x, z) > 0.75) continue;
+        const dRef = Math.hypot(x - refP[0], y - refP[1], z - refP[2]);
+        const dNb = (lo && hi)
+          ? Math.min(Math.hypot(x - lo.xyz[0], y - lo.xyz[1], z - lo.xyz[2]) / (idx - lo.index),
+                     Math.hypot(x - hi.xyz[0], y - hi.xyz[1], z - hi.xyz[2]) / (hi.index - idx))
+          : (dRef / Math.max(1, gap));
+        if (dRef <= maxDev && dNb <= maxStepNorm * 1.45 && dRef < bestDist) {
+          bestDist = dRef;
+          bestPt = [Math.round(x * 1e5) / 1e5, Math.round(y * 1e5) / 1e5, Math.round(z * 1e5) / 1e5];
+        }
+      }
+      if (bestPt) {
+        recByIdx.set(idx, { index: idx, xyz: bestPt, views: 1, error_px: medErr });
+        added++;
+      }
+    }
+    if (!added) break;
+  }
+  const recovered = Array.from(recByIdx.values()).sort((a, b) => a.index - b.index);
+
+  // 8. Optional linear interpolation of remaining fully-occluded LEDs between known points.
+  let finalPts = recovered;
+  if (doInterp && recovered.length >= 2) {
     finalPts = [];
-    for (let i = 0; i < chain.length - 1; i++) {
-      const a = chain[i], b = chain[i + 1];
+    for (let i = 0; i < recovered.length - 1; i++) {
+      const a = recovered[i], b = recovered[i + 1];
       finalPts.push(a);
       const gap = b.index - a.index;
       for (let s = 1; s < gap; s++) {
@@ -923,8 +1063,35 @@ function reconstructViews(views, opts = {}) {
         });
       }
     }
-    finalPts.push(chain[chain.length - 1]);
+    finalPts.push(recovered[recovered.length - 1]);
   }
+
+  // 8b. Normalize vertical range only when out-of-bounds/squashed, center tip axis cleanly, and ensure View #1 faces +Z front.
+  const allYs = finalPts.map(p => p.xyz[1]);
+  const minY = Math.min(...allYs), maxY = Math.max(...allYs), spanY = maxY - minY;
+  const needYNorm = (minY < -0.02 || maxY > 1.02 || spanY < 0.72) && spanY > 0.25;
+  const scY = needYNorm ? (0.94 / spanY) : 1;
+  const yBase = needYNorm ? 0.03 : minY;
+  const topCluster = finalPts.filter(p => p.xyz[1] >= maxY - 0.25 * Math.max(0.25, spanY));
+  const rawCx = topCluster.length >= 3 ? quantile(topCluster.map(p => p.xyz[0]), 0.5) : quantile(finalPts.map(p => p.xyz[0]), 0.5);
+  const cx = Math.abs(rawCx) > 0.04 ? rawCx : 0;
+  const allZs = finalPts.map(p => p.xyz[2]);
+  const has360 = Math.min(...allZs) < -0.06 && Math.max(...allZs) > 0.06;
+  const rawCz = (has360 && topCluster.length >= 3) ? quantile(topCluster.map(p => p.xyz[2]), 0.5) : 0;
+  const cz = Math.abs(rawCz) > 0.04 ? rawCz : 0;
+  const rot0 = (vA !== 0 && active.has(0)) ? -cams[0].th : 0;
+  const c0 = Math.cos(rot0), s0 = Math.sin(rot0);
+  finalPts = finalPts.map(p => {
+    const nx = (p.xyz[0] - cx) * scY;
+    const ny = needYNorm ? (yBase + (p.xyz[1] - minY) * scY) : p.xyz[1];
+    const nz = (p.xyz[2] - cz) * scY;
+    const rx = rot0 ? (nx * c0 - nz * s0) : nx;
+    const rz = rot0 ? (nx * s0 + nz * c0) : nz;
+    return {
+      ...p,
+      xyz: [Math.round(rx * 1e5) / 1e5, Math.round(ny * 1e5) / 1e5, Math.round(rz * 1e5) / 1e5]
+    };
+  });
 
   return {
     version: 1,
@@ -1286,6 +1453,176 @@ function rotateMapYaw(map, deg) {
   };
 }
 
+function mirrorMapX(map) {
+  if (!map || !Array.isArray(map.points)) return map;
+  return {
+    ...map,
+    points: map.points.map(pt => ({ ...pt, xyz: [-pt.xyz[0], pt.xyz[1], pt.xyz[2]] }))
+  };
+}
+
+function compassSectorConfig(map) {
+  const pts = (map && Array.isArray(map.points)) ? map.points : [];
+  if (pts.length < 6) return { centerDeg: 0, halfWidthDeg: 60 };
+  let sx = 0, sz = 0, n = 0;
+  const azs = [];
+  for (const pt of pts) {
+    const r = Math.hypot(pt.xyz[0], pt.xyz[2]);
+    if (r < 0.02) continue;
+    const a = Math.atan2(pt.xyz[0], pt.xyz[2]);
+    azs.push(a);
+    sx += Math.sin(a); sz += Math.cos(a); n++;
+  }
+  if (n < 6) return { centerDeg: 0, halfWidthDeg: 60 };
+  const rBar = Math.hypot(sx, sz) / n;
+  if (rBar <= 0.65) return { centerDeg: 0, halfWidthDeg: 60 };
+  const meanA = Math.atan2(sx, sz);
+  const diffs = azs.map(a => {
+    let d = (a - meanA) * 180 / Math.PI;
+    while (d > 180) d -= 360;
+    while (d < -180) d += 360;
+    return Math.abs(d);
+  });
+  const q65 = quantile(diffs, 0.65);
+  return {
+    centerDeg: Math.round(meanA * 180 / Math.PI),
+    halfWidthDeg: Math.max(15, Math.min(55, Math.round(q65 * 0.55)))
+  };
+}
+
+function assignCompassSectors(map, cfg) {
+  const cDeg = (cfg && cfg.centerDeg) || 0;
+  const wDeg = (cfg && cfg.halfWidthDeg) || 60;
+  const sec = new Map();
+  for (const pt of ((map && map.points) || [])) {
+    let d = Math.atan2(pt.xyz[0], pt.xyz[2]) * 180 / Math.PI - cDeg;
+    while (d > 180) d -= 360;
+    while (d < -180) d += 360;
+    sec.set(pt.index, Math.abs(d) <= wDeg ? 0 : (d > 0 ? 1 : 2));
+  }
+  return sec;
+}
+
+function extractCompassColorStats(rgba, w, h) {
+  const wSum = [0, 0, 0], xSum = [0, 0, 0];
+  for (let py = 0; py < h; py++) {
+    const row = py * w * 4;
+    for (let px = 0; px < w; px++) {
+      const o = row + px * 4;
+      const r = rgba[o], g = rgba[o + 1], b = rgba[o + 2];
+      let k = 0, cMax = r, cMid = g;
+      if (g >= r && g >= b) { k = 1; cMax = g; cMid = r >= b ? r : b; }
+      else if (b >= r && b >= g) { k = 2; cMax = b; cMid = r >= g ? r : g; }
+      else { k = 0; cMax = r; cMid = g >= b ? g : b; }
+      const diff = cMax - cMid;
+      if (cMax >= 70 && diff >= 28 && cMax >= cMid * 1.28) {
+        const wt = diff * (cMax / 255);
+        wSum[k] += wt;
+        xSum[k] += wt * ((px + 0.5) / w);
+      }
+    }
+  }
+  const total = wSum[0] + wSum[1] + wSum[2];
+  if (total < 150) return null;
+  return {
+    weights: [wSum[0] / total, wSum[1] / total, wSum[2] / total],
+    xPos: [0, 1, 2].map(k => wSum[k] > 0 ? xSum[k] / wSum[k] : 0.5),
+    total
+  };
+}
+
+function solveCompassPose(map, cfg, stats) {
+  if (!map || !Array.isArray(map.points) || !map.points.length || !stats) {
+    return { ok: false, reason: 'nodata' };
+  }
+  const obsW = stats.weights, obsX = stats.xPos;
+  const obsVis = [0, 1, 2].filter(k => obsW[k] >= 0.03);
+  if (obsVis.length < 2) return { ok: false, reason: 'need2colors' };
+
+  let obsWVis = 0, obsCx = 0;
+  for (const k of obsVis) { obsWVis += obsW[k]; obsCx += obsW[k] * obsX[k]; }
+  obsCx /= obsWVis;
+  let obsVar = 0;
+  for (const k of obsVis) obsVar += obsW[k] * (obsX[k] - obsCx) * (obsX[k] - obsCx);
+  const obsSx = Math.max(0.015, Math.sqrt(obsVar / obsWVis));
+  const obsNx = [0, 1, 2].map(k => (obsX[k] - obsCx) / obsSx);
+
+  const sectors = assignCompassSectors(map, cfg);
+  const pts = map.points;
+
+  const evalPose = (deg, mirror) => {
+    const rad = deg * Math.PI / 180, c = Math.cos(rad), s = Math.sin(rad);
+    const pW = [0, 0, 0], pX = [0, 0, 0];
+    let pTot = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const pt = pts[i];
+      const k = sectors.get(pt.index);
+      if (k === undefined) continue;
+      let rx = pt.xyz[0] * c - pt.xyz[2] * s;
+      const rz = pt.xyz[0] * s + pt.xyz[2] * c;
+      if (mirror) rx = -rx;
+      const r2 = Math.max(0.04, Math.hypot(rx, rz));
+      const cosA = rz / r2;
+      const vis = 0.06 + 0.94 * Math.pow(Math.max(0, 0.5 + 0.5 * cosA), 2.2);
+      pW[k] += vis;
+      pX[k] += vis * rx;
+      pTot += vis;
+    }
+    if (pTot <= 1e-6) return 1e9;
+    const pWn = [pW[0] / pTot, pW[1] / pTot, pW[2] / pTot];
+    const pXc = [0, 1, 2].map(k => pW[k] > 1e-6 ? pX[k] / pW[k] : 0);
+    let pWVis = 0, pCx = 0;
+    for (const k of obsVis) { pWVis += pWn[k]; pCx += pWn[k] * pXc[k]; }
+    if (pWVis <= 1e-4) return 1e9;
+    pCx /= pWVis;
+    let pVar = 0;
+    for (const k of obsVis) pVar += pWn[k] * (pXc[k] - pCx) * (pXc[k] - pCx);
+    const pSx = Math.max(0.015, Math.sqrt(pVar / pWVis));
+    const pNx = [0, 1, 2].map(k => (pXc[k] - pCx) / pSx);
+
+    let loss = 0;
+    for (let k = 0; k < 3; k++) {
+      loss += 1.5 * Math.abs(obsW[k] - pWn[k]);
+      if (obsW[k] >= 0.03) loss += 0.75 * obsW[k] * Math.abs(obsNx[k] - pNx[k]);
+    }
+    for (let i = 0; i < obsVis.length; i++) {
+      for (let j = i + 1; j < obsVis.length; j++) {
+        const a = obsVis[i], b = obsVis[j];
+        const dxObs = obsX[b] - obsX[a];
+        if (Math.abs(dxObs) > 0.012 && dxObs * (pXc[b] - pXc[a]) < 0) {
+          loss += 0.9 * (obsW[a] + obsW[b]);
+        }
+      }
+    }
+    return loss;
+  };
+
+  let best = { deg: 0, mirror: false, loss: Infinity };
+  let altMirrorLoss = Infinity;
+  for (const mirror of [false, true]) {
+    let mBest = Infinity;
+    for (let d = -180; d < 180; d += 5) {
+      const l = evalPose(d, mirror);
+      if (l < mBest) mBest = l;
+      if (l < best.loss) best = { deg: d, mirror, loss: l };
+    }
+  }
+  for (let d = best.deg - 5; d <= best.deg + 5; d++) {
+    const l = evalPose(d, best.mirror);
+    if (l < best.loss) best = { deg: d, mirror: best.mirror, loss: l };
+  }
+  for (let d = -180; d < 180; d += 5) {
+    const l = evalPose(d, !best.mirror);
+    if (l < altMirrorLoss) altMirrorLoss = l;
+  }
+  let deg = Math.round(best.deg);
+  while (deg > 180) deg -= 360;
+  while (deg <= -180) deg += 360;
+  const margin = Math.max(0, altMirrorLoss - best.loss);
+  const confidence = clamp01(margin / Math.max(0.15, altMirrorLoss + 0.05));
+  return { ok: true, deg, mirror: best.mirror, loss: Math.round(best.loss * 1000) / 1000, confidence: Math.round(confidence * 100) / 100 };
+}
+
 function encodeTreeGif(frames, w, h, delayCs = 25) {
   const nPx = w * h;
   if (!frames || !frames.length || w <= 0 || h <= 0) throw new Error('Empty GIF frames');
@@ -1400,7 +1737,12 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     back:'WLED',tMap:'3D Map',tDraw:'Draw',tScan:'Scanner',tMusic:'Music',tInfo:'Info',pwr:'Power',ctrl:'WLED Host:',
     connect:'Connect',spin:'Auto-spin',mapHint:'Drag to rotate · tap a dot to flash that physical LED on the tree',
     fxTitle:'Built-in 3D Effects',bri:'Brightness',spd:'Speed',int:'Intensity',mapFileTitle:'3D Map & Playlist',
-    impMap:'Upload map.json',expMap:'Download map.json',delMap:'Reset Map',makePl:'Create Holiday 3D Playlist',setFront:'Set Current Side as Front',btnPf:'Upload GIF / Photo (PixelForge)',
+    impMap:'Upload map.json',expMap:'Download map.json',delMap:'Reset Map',makePl:'Create Holiday 3D Playlist',
+    frontTitle:'Front Side & Mirror Check',
+    frontHint:'Tap Auto from Photo — tree lights up in 3 colors (Red/Green/Blue), take 1 front photo to auto-detect both front angle & mirror! Or drag slider manually: GREEN left · WHITE center stripe · RED right.',
+    autoCompass:'📷 Auto from Photo (Front + Mirror)',
+    frontLbl:'Front (°)',mirrorFront:'⇄ Mirror Left/Right',saveFront:'Save Front',cancelFront:'Stop Preview',
+    btnPf:'Upload GIF / Photo (PixelForge)',
     drawTitle:'Draw on 3D Tree (360° wrap · 24×16)',
     drawHint:'Top = tree tip, bottom = base, horizontal = 360° around tree. Dots show your physical LEDs.',
     drawColor:'Color:',toolPen:'Pen',toolBig:'Brush 2×2',toolErase:'Eraser',toolFill:'Fill',toolClear:'Clear',
@@ -1413,7 +1755,7 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     startOnline:'Start Online Live Camera Scanner',openCamNow:'Open Live Camera (HTTPS)',
     seqStart:'Beacon Only',seqStop:'Stop Beacon',
     camTitle:'1. Live Online Camera Scanner (auto top)',
-    camHelp:'Point phone upright at the blinking tree (top of screen = tree tip) and tap Capture View — locks onto white beacon automatically (~6s per side). Repeat from 2–4 sides.',
+    camHelp:'Start from the FRONT side of your tree (View #1 = front!). Hold phone upright (top = tip) and tap Capture View (~6s). Capture 3–4 sides around the tree for best accuracy.',
     camStart:'Start Camera',camFlip:'Switch Camera',liveCap:'Capture View (~6s)',ledCntLbl:'LEDs:',
     vidFallback:'Fallback: decode from recorded video file',
     vidHelp:'Start tree beacon, record ~9s steady video, and pick the file — top and colors are detected automatically.',
@@ -1501,6 +1843,7 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
   let curTab = 'map';
   function showTab(name) {
     if (curTab === 'draw' && name !== 'draw') stopDrawLive(true);
+    if (curTab === 'map' && name !== 'map') stopFrontPreview(true);
     curTab = name;
     document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('act', b.dataset.tab === name));
     ['map','draw','scan','music','info'].forEach(t => $('tab-' + t).classList.toggle('hide', t !== name));
@@ -1681,18 +2024,162 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
   async function uploadMapToEsp(map) {
     await uploadBinaryMapToEsp(encodeTR3D(map));
   }
-  $('bSetFront').onclick = async () => {
-    if (!treeMap || !treeMap.points || !treeMap.points.length) {
-      toast(L('Сначала загрузите или отсканируйте 3D-карту','Load or scan a 3D map first'), true);
+  // Live visual front & mirror alignment: GREEN left · WHITE front center · RED right · dim BLUE back!
+  let frontWs = null, frontActive = false, frontMirror = false, frontKeepalive = null, activeCompassCfg = null;
+  function stopFrontPreview(release = false) {
+    if (frontKeepalive) { clearInterval(frontKeepalive); frontKeepalive = null; }
+    if (!frontActive && !frontWs) {
+      if (release) fetch(apiBase + '/api/tree3d/scan?op=release', {method: 'POST'}).catch(() => {});
       return;
     }
+    frontActive = false;
+    liveRgb = null;
+    if (frontWs) { try { frontWs.close(); } catch (_) {} frontWs = null; }
+    $('bCancelFront').disabled = true;
+    if (release) fetch(apiBase + '/api/tree3d/scan?op=release', {method: 'POST'}).catch(() => {});
+  }
+  function pushFrontPreview(deg, isKeepalive = false) {
+    if (!treeMap || !treeMap.points || !treeMap.points.length) return;
+    const count = treeMap.count || (treeInfo && treeInfo.stripCount) || treeMap.points.length;
+    const rgb = new Uint8Array(count * 3);
+    const rad = deg * Math.PI / 180;
+    const c = Math.cos(rad), s = Math.sin(rad);
+    for (const pt of treeMap.points) {
+      if (pt.index < 0 || pt.index >= count) continue;
+      // Rotate by +deg first, then optionally mirror X -> matches exact saved orientation!
+      let rx = pt.xyz[0] * c - pt.xyz[2] * s;
+      const rz = pt.xyz[0] * s + pt.xyz[2] * c;
+      if (frontMirror) rx = -rx;
+      const adDeg = Math.atan2(rx, rz) * 180 / Math.PI;
+      const ad = Math.abs(adDeg);
+      const o = pt.index * 3;
+      if (ad <= 18) { rgb[o] = 255; rgb[o + 1] = 255; rgb[o + 2] = 255; }           // Bright WHITE front center
+      else if (ad <= 88 && adDeg < 0) { rgb[o] = 10; rgb[o + 1] = 220; rgb[o + 2] = 35; }  // GREEN = LEFT side
+      else if (ad <= 88 && adDeg > 0) { rgb[o] = 240; rgb[o + 1] = 25; rgb[o + 2] = 20; }  // RED = RIGHT side
+      else { rgb[o] = 8; rgb[o + 1] = 22; rgb[o + 2] = 80; }                       // Dim BLUE = BACK
+    }
+    liveRgb = rgb;
+    if (!isKeepalive) {
+      yaw = rad; autoSpin = false; $('bSpin').classList.remove('act');
+    }
+    frontActive = true;
+    $('bCancelFront').disabled = false;
+    $('bSaveFront').disabled = false;
+    if (!frontKeepalive) {
+      frontKeepalive = setInterval(() => {
+        if (frontActive && !document.hidden) pushFrontPreview(parseInt($('sFrontDeg').value, 10) || 0, true);
+      }, 1500);
+    }
+    const send = ws => {
+      if (!ws || ws.readyState !== 1 || ws.bufferedAmount >= 4096) return;
+      const CHUNK = 160;
+      for (let start = 0; start < count; start += CHUNK) {
+        const len = Math.min(CHUNK, count - start);
+        const isLast = (start + len >= count);
+        const pkt = new Uint8Array(3 + len * 3);
+        pkt[0] = 0x54;
+        pkt[1] = ((start >> 8) & 0x7F) | (isLast ? 0x80 : 0);
+        pkt[2] = start & 0xFF;
+        pkt.set(rgb.subarray(start * 3, (start + len) * 3), 3);
+        ws.send(pkt);
+      }
+    };
+    if (frontWs && frontWs.readyState === 1) { send(frontWs); return; }
+    if (frontWs && frontWs.readyState === 0) return;
+    if (isRemote && !apiBase) return;
+    const wsHost = apiBase ? apiBase.replace(/^http/i, 'ws') : ((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
     try {
-      // Rotate map so the side currently facing the viewer (yaw) becomes the +Z front
-      const deg = -yaw * 180 / Math.PI;
-      const rotated = rotateMapYaw(treeMap, deg);
-      await uploadMapToEsp(rotated);
-      yaw = 0; autoSpin = false; $('bSpin').classList.remove('act');
-      toast(L('Текущая сторона сохранена как перед ёлки!','Current side saved as front of tree!'));
+      frontWs = new WebSocket(wsHost + '/ws');
+      frontWs.binaryType = 'arraybuffer';
+      frontWs.onopen = () => { if (frontActive) send(frontWs); };
+      frontWs.onclose = () => { frontWs = null; };
+    } catch (_) { frontWs = null; }
+  }
+  $('bAutoCompass').onclick = e => {
+    if (!treeMap || !treeMap.points || !treeMap.points.length) return;
+    if (treeInfo && treeInfo.pinRequired) {
+      e.preventDefault();
+      $('pinbar').classList.remove('hide');
+      toast(L('Сначала введите PIN выше!','Enter PIN above first!'), true);
+      return;
+    }
+    stopFrontPreview(false);
+    activeCompassCfg = compassSectorConfig(treeMap);
+    $('bCancelFront').disabled = false;
+    $('frontStatus').textContent = L('На ёлке включён 3-цветный RGB-компас (45 сек) — сделайте 1 фото с лицевой стороны…','3-color RGB compass lit on tree (45s) — take 1 photo from the front…');
+    fetch(apiBase + `/api/tree3d/scan?op=compass&c=${activeCompassCfg.centerDeg}&w=${activeCompassCfg.halfWidthDeg}&lvl=230`, {method: 'POST'})
+      .then(r => { if (r.status === 401) { $('pinbar').classList.remove('hide'); toast(L('Введите PIN выше для включения компаса','Enter PIN above to start compass'), true); } })
+      .catch(() => {});
+  };
+  $('fCompassPhoto').onchange = async e => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file || !treeMap || !treeMap.points || !treeMap.points.length) return;
+    const cfg = activeCompassCfg || compassSectorConfig(treeMap);
+    try {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error(L('Не удалось прочитать фото','Failed to load photo'))); img.src = url; });
+      const maxDim = 320;
+      const sc = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+      const cw = Math.max(16, Math.round((img.naturalWidth || 320) * sc));
+      const ch = Math.max(16, Math.round((img.naturalHeight || 240) * sc));
+      const cv = document.createElement('canvas');
+      cv.width = cw; cv.height = ch;
+      const ctx = cv.getContext('2d', {willReadFrequently: true});
+      ctx.drawImage(img, 0, 0, cw, ch);
+      URL.revokeObjectURL(url);
+      const stats = extractCompassColorStats(ctx.getImageData(0, 0, cw, ch).data, cw, ch);
+      const sol = solveCompassPose(treeMap, cfg, stats);
+      if (!sol.ok) {
+        $('frontStatus').textContent = L('Не удалось увидеть минимум 2 цвета компаса на фото — подойдите так, чтобы была видна вся ёлка целиком, и повторите (или подстройте ползунком).','Could not see at least 2 compass colors in photo — capture the whole tree and retry (or use slider).');
+        toast(L('Мало цветных LED на фото — попробуйте ещё раз','Not enough colored LEDs in photo — try again'), true);
+        return;
+      }
+      frontMirror = !!sol.mirror;
+      $('bMirrorFront').classList.toggle('act', frontMirror);
+      $('sFrontDeg').value = sol.deg;
+      $('vFrontDeg').textContent = (sol.deg > 0 ? '+' : '') + sol.deg + '°';
+      pushFrontPreview(sol.deg);
+      const mirTxt = frontMirror ? L('Да (отражено)','Yes (mirrored)') : L('Нет','No');
+      $('frontStatus').textContent = L(
+        `Определено по фото: Перед ${sol.deg > 0 ? '+' : ''}${sol.deg}°, зеркало: ${mirTxt}. Проверьте на ёлке: слева ЗЕЛЁНЫЙ · по центру БЕЛЫЙ · справа КРАСНЫЙ — нажмите «Сохранить перед»!`,
+        `Auto-detected: Front ${sol.deg > 0 ? '+' : ''}${sol.deg}°, mirror: ${mirTxt}. Verify on tree: GREEN left · WHITE center · RED right — tap Save Front!`
+      );
+      toast(L('Лицо и зеркальность определены! Проверьте на ёлке и сохраните.','Front & mirror detected! Verify on tree and save.'));
+    } catch (err) { toast(err.message, true); }
+  };
+  $('sFrontDeg').oninput = () => {
+    const deg = parseInt($('sFrontDeg').value, 10) || 0;
+    $('vFrontDeg').textContent = (deg > 0 ? '+' : '') + deg + '°';
+    pushFrontPreview(deg);
+  };
+  $('bMirrorFront').onclick = () => {
+    frontMirror = !frontMirror;
+    $('bMirrorFront').classList.toggle('act', frontMirror);
+    pushFrontPreview(parseInt($('sFrontDeg').value, 10) || 0);
+  };
+  $('bCancelFront').onclick = () => {
+    frontMirror = false; $('bMirrorFront').classList.remove('act');
+    $('sFrontDeg').value = 0; $('vFrontDeg').textContent = '0°';
+    $('bSaveFront').disabled = true;
+    $('frontStatus').textContent = '';
+    stopFrontPreview(true);
+  };
+  $('bSaveFront').onclick = async () => {
+    const deg = parseInt($('sFrontDeg').value, 10) || 0;
+    if (!treeMap || !treeMap.points || !treeMap.points.length) return;
+    try {
+      stopFrontPreview(true);
+      let outMap = rotateMapYaw(treeMap, deg);
+      if (frontMirror) outMap = mirrorMapX(outMap);
+      await uploadMapToEsp(outMap);
+      frontMirror = false; $('bMirrorFront').classList.remove('act');
+      $('sFrontDeg').value = 0; $('vFrontDeg').textContent = '0°';
+      $('bSaveFront').disabled = true;
+      $('frontStatus').textContent = '';
+      yaw = 0;
+      toast(L('Лицевая сторона и ориентация сохранены!','Front side & orientation saved!'));
     } catch (e) { toast(e.message, true); }
   };
   $('bExpMap').onclick = () => {
@@ -1706,6 +2193,10 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     if (!confirm(L('Удалить 3D-карту с контроллера и вернуться к конусу по умолчанию?','Delete saved 3D map and revert to default cone?'))) return;
     try {
       const r = await fetch(apiBase + '/api/tree3d/map', {method: 'DELETE'});
+      if (r.status === 401) {
+        $('pinbar').classList.remove('hide');
+        throw new Error(L('Введите PIN выше, чтобы сбросить карту','Enter PIN above to reset map'));
+      }
       if (!r.ok) throw new Error('HTTP ' + r.status);
       toast(L('Карта сброшена','Map reset'));
       await refreshAll(false);
@@ -1778,7 +2269,9 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     const sc = Math.min(w, h) * 0.72 * zoom, ox = w * 0.5, oy = h * 0.86;
     const proj = (x, y, z) => {
-      const rx = x * cy - z * sy, rz = x * sy + z * cy;
+      let rx = x * cy - z * sy;
+      const rz = x * sy + z * cy;
+      if (frontActive && frontMirror) rx = -rx;
       const ry = (y - 0.45) * cp - rz * sp, rzz = (y - 0.45) * sp + rz * cp;
       const d = 2.6 / (2.6 - rzz);
       return {sx: ox + rx * sc * d, sy: oy - (ry + 0.45) * sc * d, depth: rzz, d};
@@ -1905,7 +2398,7 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
 
   $('bStartOnline').onclick = async () => {
     const lvl = Math.max(24, Math.min(255, parseInt($('scanLvl').value, 10) || 190));
-    const ms = Math.max(140, Math.min(500, parseInt($('seqSlotMs').value, 10) || 220));
+    const ms = Math.max(140, Math.min(500, parseInt($('seqSlotMs').value, 10) || 240));
     try {
       const r = await scanOp({op: 'seq', ms, lvl, loops: 50});
       seqMeta = {...r, active: true};
@@ -1921,7 +2414,7 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
 
   $('bSeqStart').onclick = async () => {
     const lvl = Math.max(24, Math.min(255, parseInt($('scanLvl').value, 10) || 190));
-    const ms = Math.max(140, Math.min(500, parseInt($('seqSlotMs').value, 10) || 220));
+    const ms = Math.max(140, Math.min(500, parseInt($('seqSlotMs').value, 10) || 240));
     try {
       const r = await scanOp({op: 'seq', ms, lvl, loops: 50});
       seqMeta = {...r, active: true};
@@ -1995,7 +2488,7 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
   $('bLiveCapture').onclick = async () => {
     if (!stream || scanning) return;
     const count = Math.max(12, Math.min(2048, parseInt($('scanCountInp').value, 10) || (treeInfo && treeInfo.stripCount) || 100));
-    const slotMs = Math.max(140, Math.min(500, parseInt($('seqSlotMs').value, 10) || 220));
+    const slotMs = Math.max(140, Math.min(500, parseInt($('seqSlotMs').value, 10) || 240));
     let bits = 1; while ((1 << bits) < count && bits < 12) bits++;
     const totalMasks = bits + 4;
     scanning = true; stopScan = false; dots = []; $('scanProg').value = 0; updateScanBtns();
@@ -2149,7 +2642,7 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
   $('bDecVid').onclick = async () => {
     if (!videoUrl || scanning) return;
     const count = (seqMeta && seqMeta.count) || parseInt($('scanCountInp').value, 10) || (treeInfo && treeInfo.stripCount) || 100;
-    const slotMs = (seqMeta && seqMeta.slotMs) || Math.max(140, Math.min(500, parseInt($('seqSlotMs').value, 10) || 220));
+    const slotMs = (seqMeta && seqMeta.slotMs) || Math.max(140, Math.min(500, parseInt($('seqSlotMs').value, 10) || 240));
     let bits = 1; while ((1 << bits) < count && bits < 12) bits++;
     scanning = true; stopScan = false; $('vidProg').value = 0; updateScanBtns();
     try {
@@ -2253,7 +2746,7 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
         interpolate: $('interpChk').checked
       });
       const bin = encodeTR3D(map);
-      if (safeBack && bin.length <= 16384) {
+      if (safeBack && bin.length <= 17000) {
         // Zero-Mixed-Content return straight back to ESP HTTP /tree#save=...(&co=RG)
         if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
         toast(L('Возвращаюсь в контроллер и сохраняю 3D-карту…','Returning to controller to save 3D map…'));
@@ -2340,7 +2833,7 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
       const spec = new Float32Array(analyser.frequencyBinCount);
       const rgb = new Uint8Array(count * 3);
       liveRgb = rgb;
-      const CHUNK = 180;
+      const CHUNK = 160;
       let lastSend = 0;
       $('bMusStart').disabled = true; $('bMusStop').disabled = false;
       $('musStatus').textContent = L('Трансляция 3D-светомузыки активна…','Streaming live 3D music…');
@@ -2488,13 +2981,21 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     drawCtx.lineWidth = 0.6;
     for (let x = 1; x < DRAW_W; x++) { drawCtx.beginPath(); drawCtx.moveTo(x * cw, 0); drawCtx.lineTo(x * cw, drawCv.height); drawCtx.stroke(); }
     for (let y = 1; y < DRAW_H; y++) { drawCtx.beginPath(); drawCtx.moveTo(0, y * ch); drawCtx.lineTo(drawCv.width, y * ch); drawCtx.stroke(); }
-    // Subtle dots showing physical LED density from 3D map
-    const pts = (treeMap && treeMap.leds) || [];
+    // Highlight front center line (u = 0.5) so user immediately sees the front of the tree
+    drawCtx.save();
+    drawCtx.strokeStyle = 'rgba(255,230,100,0.45)';
+    drawCtx.lineWidth = 1.2;
+    drawCtx.setLineDash([4, 3]);
+    drawCtx.beginPath(); drawCtx.moveTo(drawCv.width * 0.5, 0); drawCtx.lineTo(drawCv.width * 0.5, drawCv.height); drawCtx.stroke();
+    drawCtx.restore();
+    // Subtle dots showing real physical LED positions from 3D map
+    const pts = (treeMap && treeMap.points) || [];
     if (pts.length) {
-      drawCtx.fillStyle = 'rgba(255,255,255,0.28)';
+      drawCtx.fillStyle = 'rgba(255,255,255,0.34)';
       for (const p of pts) {
-        const u = ((Math.atan2(p.x, p.z) / (Math.PI * 2) + 0.5) % 1 + 1) % 1;
-        const v = Math.max(0, Math.min(1, 1 - p.y));
+        if (!p.xyz) continue;
+        const u = ((Math.atan2(p.xyz[0], p.xyz[2]) / (Math.PI * 2) + 0.5) % 1 + 1) % 1;
+        const v = Math.max(0, Math.min(1, 1 - p.xyz[1]));
         drawCtx.fillRect(u * drawCv.width - 1, v * drawCv.height - 1, 2, 2);
       }
     }
@@ -2585,27 +3086,42 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     } catch (_) { drawWs = null; }
     return drawWs;
   }
+  let drawKeepalive = null;
   function pushDrawToTree() {
     if (!$('drawLiveChk').checked || curTab !== 'draw') return;
-    const pts = (treeMap && treeMap.leds) || [];
-    const count = pts.length || (treeInfo && treeInfo.stripCount) || 0;
+    const pts = (treeMap && treeMap.points) || [];
+    const count = (treeMap && treeMap.count) || (treeInfo && treeInfo.stripCount) || pts.length || 0;
     if (!count) return;
     const fr = drawFrames[drawIdx];
     const rgb = new Uint8Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      const p = pts[i] || {x: 0, y: i / Math.max(1, count - 1), z: 0};
-      const u = ((Math.atan2(p.x, p.z) / (Math.PI * 2) + 0.5) % 1 + 1) % 1;
-      const v = Math.max(0, Math.min(1, 1 - p.y));
-      const gx = Math.min(DRAW_W - 1, Math.floor(u * DRAW_W));
-      const gy = Math.min(DRAW_H - 1, Math.round(v * (DRAW_H - 1)));
-      const so = (gy * DRAW_W + gx) * 3;
-      rgb[i * 3] = fr[so]; rgb[i * 3 + 1] = fr[so + 1]; rgb[i * 3 + 2] = fr[so + 2];
+    if (pts.length) {
+      for (const p of pts) {
+        if (!p.xyz || p.index < 0 || p.index >= count) continue;
+        const u = ((Math.atan2(p.xyz[0], p.xyz[2]) / (Math.PI * 2) + 0.5) % 1 + 1) % 1;
+        const v = Math.max(0, Math.min(1, 1 - p.xyz[1]));
+        const gx = Math.min(DRAW_W - 1, Math.floor(u * DRAW_W));
+        const gy = Math.min(DRAW_H - 1, Math.round(v * (DRAW_H - 1)));
+        const so = (gy * DRAW_W + gx) * 3;
+        const di = p.index * 3;
+        rgb[di] = fr[so]; rgb[di + 1] = fr[so + 1]; rgb[di + 2] = fr[so + 2];
+      }
+    } else {
+      for (let i = 0; i < count; i++) {
+        const gy = Math.min(DRAW_H - 1, Math.round((1 - i / Math.max(1, count - 1)) * (DRAW_H - 1)));
+        const so = (gy * DRAW_W + Math.floor(DRAW_W / 2)) * 3;
+        rgb[i * 3] = fr[so]; rgb[i * 3 + 1] = fr[so + 1]; rgb[i * 3 + 2] = fr[so + 2];
+      }
     }
     liveRgb = rgb;
+    if (!drawKeepalive) {
+      drawKeepalive = setInterval(() => {
+        if (curTab === 'draw' && $('drawLiveChk').checked && !document.hidden) pushDrawToTree();
+      }, 1500);
+    }
     const ws = ensureDrawWs();
     if (!ws || ws.readyState !== 1) { drawDirty = true; return; }
     drawDirty = false;
-    const CHUNK = 180;
+    const CHUNK = 160;
     if (ws.bufferedAmount < 4096) {
       for (let start = 0; start < count; start += CHUNK) {
         const len = Math.min(CHUNK, count - start);
@@ -2626,6 +3142,7 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
   }
   function stopDrawLive(release = false) {
     stopDrawPlay();
+    if (drawKeepalive) { clearInterval(drawKeepalive); drawKeepalive = null; }
     liveRgb = null;
     if (drawWs) { try { drawWs.close(); } catch (_) {} drawWs = null; }
     if (release) fetch(apiBase + '/api/tree3d/scan?op=release', {method: 'POST'}).catch(() => {});
@@ -2648,6 +3165,10 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
       fd.append('file', new File([gifBytes], name, {type: 'image/gif'}), name);
       $('drawStatus').textContent = L('Загрузка ' + name + '…','Uploading ' + name + '…');
       const r = await fetch(apiBase + '/upload', {method: 'POST', body: fd});
+      if (r.status === 401) {
+        $('pinbar').classList.remove('hide');
+        throw new Error(L('Введите PIN выше, чтобы сохранить GIF на ёлку','Enter PIN above to save GIF to tree'));
+      }
       if (!r.ok) throw new Error('Upload HTTP ' + r.status);
       await sleep(150);
       await apiJson('/json/state', {on: true, seg: [{id: 0, fx: 53, frz: false, sx: 128, ix: 0, n: name}]});
@@ -2670,6 +3191,34 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     $('mapHint').classList.add('hide');
     document.querySelector('.wrap').style.padding = '4px';
     $('view3d').style.height = 'calc(100vh - 28px)';
+    // Reuse parent WLED WebSocket for real-time 3D Peek of running effects (zero extra TCP sockets!)
+    try {
+      const pws = window.parent && window.parent.ws;
+      if (pws) {
+        const onLvMsg = e => {
+          if (!(e.data instanceof ArrayBuffer)) return;
+          const u8 = new Uint8Array(e.data);
+          if (u8.length < 5 || u8[0] !== 76 || u8[1] !== 1) return; // 'L', 1D liveview
+          const nIn = Math.floor((u8.length - 2) / 3);
+          const total = (treeMap && treeMap.count) || (treeInfo && treeInfo.stripCount) || nIn;
+          if (!liveRgb || liveRgb.length !== total * 3) liveRgb = new Uint8Array(total * 3);
+          const stride = Math.max(1, Math.round(total / Math.max(1, nIn)));
+          for (let i = 0; i < nIn; i++) {
+            const r = u8[2 + i * 3], g = u8[2 + i * 3 + 1], b = u8[2 + i * 3 + 2];
+            for (let s = 0; s < stride && (i * stride + s) < total; s++) {
+              const o = (i * stride + s) * 3;
+              liveRgb[o] = r; liveRgb[o + 1] = g; liveRgb[o + 2] = b;
+            }
+          }
+        };
+        pws.addEventListener('message', onLvMsg);
+        const startLv = () => { try { if (pws.readyState === 1) pws.send('{"lv":true}'); } catch (_) {} };
+        if (pws.readyState === 1) startLv(); else pws.addEventListener('open', startLv, {once: true});
+        window.addEventListener('pagehide', () => {
+          try { pws.removeEventListener('message', onLvMsg); if (pws.readyState === 1) pws.send('{"lv":false}'); } catch (_) {}
+        });
+      }
+    } catch (_) {}
   }
   applyLang();
   renderViewsList();

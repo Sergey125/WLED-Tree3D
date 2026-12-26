@@ -365,4 +365,113 @@ describe('Tree3D Core JS', () => {
     const back = core.base64UrlToBytes(core.bytesToBase64Url(bin));
     assert.deepStrictEqual(Array.from(back), Array.from(bin));
   });
+
+  it('aligns mismatched autoTopBase scales across views and recovers 1-view occluded LEDs via ray projection', () => {
+    const count = 90;
+    const truth = buildSyntheticTree(count, 77);
+    const makeView = (thDeg, scaleMul, vOffset, keepFn) => {
+      const th = thDeg * Math.PI / 180, rho = 0.22, e = 0.48;
+      const W = 720, H = 960, base = [360, 860], top = [360, 120], thH = base[1] - top[1];
+      const points = {};
+      for (let i = 0; i < count; i++) {
+        if (!keepFn(i)) continue;
+        const [x, y, z] = truth[i];
+        const xc = x * Math.cos(th) - z * Math.sin(th);
+        const zc = x * Math.sin(th) + z * Math.cos(th);
+        const s = 1 / (1 - rho * zc);
+        const u = s * xc;
+        const v = e + s * (y - e);
+        points[i] = [base[0] + u * thH * scaleMul, base[1] - (v * scaleMul + vOffset) * thH];
+      }
+      return { size: [W, H], count, top, base, points };
+    };
+    // View 1 sees 85% of LEDs (including #0..#5); View 2 is scaled 1.35x & shifted and misses #0..#5 + every 3rd LED
+    const v1 = makeView(0, 1.0, 0.0, i => i % 7 !== 3);
+    const v2 = makeView(65, 1.35, -0.09, i => i >= 6 && i % 3 !== 1);
+    const map = core.reconstructViews([v1, v2], { treeHeightCm: 180, maxSpacingCm: 25, interpolate: true });
+    assert(map.points.length >= count - 1, `Expected nearly all LEDs recovered (got ${map.points.length}/${count})`);
+    const measuredOrRay = map.points.filter(p => !p.interpolated).length;
+    assert(measuredOrRay >= 78, `Expected >=78 measured+ray-projected LEDs, got ${measuredOrRay}`);
+    assert(map.points.some(p => p.index === 0), 'Endpoint LED #0 must be recovered via single-view ray projection!');
+    assert(map.median_error_px < 3.0, 'Scale-aligned reprojection error too high: ' + map.median_error_px);
+  });
+
+  it('auto-detects exact front angle and mirror chirality from a single 3-color RGB compass photo', () => {
+    const N = 100;
+    const rawPts = buildSyntheticTree(N, 303);
+    const fullMap = {
+      count: N,
+      points: rawPts.map((xyz, index) => ({ index, xyz }))
+    };
+    const cfgFull = core.compassSectorConfig(fullMap);
+    assert.strictEqual(cfgFull.centerDeg, 0);
+    assert.strictEqual(cfgFull.halfWidthDeg, 60);
+    const sectorsFull = core.assignCompassSectors(fullMap, cfgFull);
+
+    // Render synthetic RGB camera photo from any (trueDeg, trueMirror) with realistic foliage occlusion & ambient room noise
+    const renderCompassPhoto = (map, sectors, trueDeg, trueMirror) => {
+      const W = 160, H = 120;
+      const rgba = new Uint8Array(W * H * 4);
+      // Warm neutral room background (should be ignored by saturation filter!)
+      for (let i = 0; i < W * H; i++) {
+        rgba[i * 4] = 52; rgba[i * 4 + 1] = 48; rgba[i * 4 + 2] = 44; rgba[i * 4 + 3] = 255;
+      }
+      const rad = trueDeg * Math.PI / 180, c = Math.cos(rad), s = Math.sin(rad);
+      for (const pt of map.points) {
+        let rx = pt.xyz[0] * c - pt.xyz[2] * s;
+        const rz = pt.xyz[0] * s + pt.xyz[2] * c;
+        if (trueMirror) rx = -rx;
+        // Back-side foliage occlusion: back LEDs are mostly hidden behind pine needles
+        if (rz < -0.04) continue;
+        const px = Math.round(W * (0.52 + rx * 0.95));
+        const py = Math.round(H * (0.90 - pt.xyz[1] * 0.78));
+        if (px < 1 || px >= W - 1 || py < 1 || py >= H - 1) continue;
+        const sec = sectors.get(pt.index);
+        const bright = Math.round(170 + 85 * Math.max(0, rz / Math.max(0.05, Math.hypot(rx, rz))));
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const o = ((py + dy) * W + (px + dx)) * 4;
+            rgba[o + sec] = Math.min(255, Math.max(rgba[o + sec], bright));
+          }
+        }
+      }
+      return { rgba, W, H };
+    };
+
+    // Test all 12 azimuth angles x BOTH mirror states (24 poses!)
+    for (const mirror of [false, true]) {
+      for (let deg = -150; deg <= 180; deg += 30) {
+        const photo = renderCompassPhoto(fullMap, sectorsFull, deg, mirror);
+        const stats = core.extractCompassColorStats(photo.rgba, photo.W, photo.H);
+        assert(stats, `Failed to extract color stats at deg=${deg}, mirror=${mirror}`);
+        const sol = core.solveCompassPose(fullMap, cfgFull, stats);
+        assert(sol.ok, `Solver failed at deg=${deg}, mirror=${mirror}`);
+        assert.strictEqual(sol.mirror, mirror, `Wrong mirror at deg=${deg}, mirror=${mirror}: got ${JSON.stringify(sol)}`);
+        let errDeg = Math.abs(sol.deg - deg);
+        if (errDeg > 180) errDeg = 360 - errDeg;
+        assert(errDeg <= 15, `Front yaw off by ${errDeg}° at deg=${deg}, mirror=${mirror}: got ${sol.deg}°`);
+      }
+    }
+
+    // Also test a narrow front-only matrix wrap (only ~100 deg wide!) for mirror detection
+    const frontPts = [];
+    for (let row = 0; row < 10; row++) {
+      for (let col = 0; col < 10; col++) {
+        const y = 0.08 + 0.84 * (row / 9);
+        const r = 0.34 * (1 - 0.75 * y);
+        const ang = ((col / 9) - 0.5) * (100 * Math.PI / 180);
+        frontPts.push({ index: row * 10 + col, xyz: [r * Math.sin(ang), y, r * Math.cos(ang)] });
+      }
+    }
+    const frontMap = { count: 100, points: frontPts };
+    const cfgFront = core.compassSectorConfig(frontMap);
+    assert(cfgFront.halfWidthDeg < 45, `Expected narrower sector for front-only matrix, got ${cfgFront.halfWidthDeg}`);
+    const sectorsFront = core.assignCompassSectors(frontMap, cfgFront);
+    for (const mirror of [false, true]) {
+      const photo = renderCompassPhoto(frontMap, sectorsFront, 0, mirror);
+      const stats = core.extractCompassColorStats(photo.rgba, photo.W, photo.H);
+      const sol = core.solveCompassPose(frontMap, cfgFront, stats);
+      assert(sol.ok && sol.mirror === mirror, `Front-only mirror=${mirror} failed: ${JSON.stringify(sol)}`);
+    }
+  });
 });

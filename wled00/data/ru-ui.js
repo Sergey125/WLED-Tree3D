@@ -247,7 +247,32 @@ Strip, matrix or 3D tree:|Тип раскладки:
 1D Strip|Лента 1D
 2D Matrix|Матрица 2D
 3D Tree|Ёлочка 3D
-3D Tree mode maps each LED in 3D space (X, Y, Z) for all 20 built-in 3D effects. Until camera calibration is saved, a default 3D spiral cone is used.|Режим «Ёлочка 3D» использует 3D-координаты (X, Y, Z) каждого диода для всех 20 встроенных 3D-эффектов. До калибровки камерой используется 3D-конус по умолчанию.
+3D Tree mode maps each LED in 3D space (X, Y, Z) for all 25 built-in 3D effects. Until camera calibration is saved, a default 3D spiral cone is used.|Режим «Ёлочка 3D» использует 3D-координаты (X, Y, Z) каждого диода для всех 25 встроенных 3D-эффектов. До калибровки камерой используется 3D-конус по умолчанию.
+3D Spiral|3D Спираль
+3D Wave|3D Волна
+3D Snowfall|3D Снегопад
+3D Aurora|3D Северное сияние
+3D Color Stripes|3D Цветные полосы
+3D Blue-Green|3D Сине-зелёный
+3D Candy Stripe|3D Карамельная спираль
+3D Light Scissors|3D Световые ножницы
+3D Floating Eclipse|3D Затмение
+3D Breathing Crystal|3D Дышащий кристалл
+3D Color Clouds|3D Цветные облака
+3D Hourglass|3D Песочные часы
+3D Moon & Comet|3D Луна и комета
+3D Frost Branches|3D Морозные ветки
+3D Fireflies|3D Светлячки
+3D Year 2027|3D Год 2027
+3D Marquee|3D Бегущая строка
+3D Fireworks|3D Фейерверк
+3D Resonance|3D Резонанс
+3D Map Test|3D Тест карты
+3D Baubles|3D Ёлочные шары
+3D Snow Drift|3D Сугроб и вьюга
+3D Frost & Thaw|3D Замерзание
+3D Cozy Fireplace|3D Камин
+3D Winter Storm|3D Зимняя молния
 Matrix Generator|Генератор матрицы
 Panel dimensions (WxH):|Размер панели (Ш×В):
 Horizontal panels:|Панелей по горизонтали:

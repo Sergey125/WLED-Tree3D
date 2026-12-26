@@ -76,6 +76,7 @@ static void testBinaryCodec() {
 
   assert(store.loadBinary(bin.data(), bin.size()));
   assert(store.loaded);
+  assert(store.revision == 1);
   assert(store.header.count == N);
   assert(store.header.treeHeightCm == 185);
   assert(store.header.mappedCount + store.header.interpCount < N);
@@ -85,8 +86,11 @@ static void testBinaryCodec() {
   assert(re.size() == bin.size());
   Tree3D::MapStore store2;
   assert(store2.loadBinary(re.data(), re.size()));
+  assert(store2.revision == 1);
   assert(store2.header.mappedCount == store.header.mappedCount);
   assert(store2.header.interpCount == store.header.interpCount);
+  store2.clear();
+  assert(!store2.loaded && store2.revision == 2);
 
   // Verify wrong magic & truncated size fail
   re[0] ^= 0xFF;

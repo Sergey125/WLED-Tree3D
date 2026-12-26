@@ -1,5 +1,26 @@
 # Changelog — WLED-Tree3D
 
+## v1.2.1 (2026-12-26)
+
+- **Major 3D Reconstruction Accuracy Fixes (`reconstructViews`)**:
+  - Fixed Step 1 side-outlier filter (`maxW`) that was clipping wide lower-tier Christmas tree branches (`|u| > 0.30`) and dropping bottom LEDs (`#0..#3`).
+  - Added **cross-view Theil-Sen scale & height alignment** on shared LEDs so views with different auto-detected top/base LEDs or slightly different camera distances align to sub-pixel accuracy before triangulation.
+  - Added **iterative single-view 3D ray projection**: LEDs cleanly decoded in 1 view (including start/end LEDs `#0..#3` and branch-occluded LEDs) are now placed directly on their measured camera ray instead of being discarded and linearly guessed.
+  - Made wire-length DP filtering **adaptive to real observed LED spacing** so shorter trees (~100–130 cm) no longer lose valid LEDs due to the default 180 cm height estimate.
+  - Relaxed 2-view circularity penalty so front-matrix / arc wraps reconstruct cleanly without depth distortion, and anchored **View #1 = Front (`0°`)** automatically.
+- **1-Photo Automatic Front + Mirror Detection & Live Tree Compass (`3D Карта` → «Лицевая сторона и зеркальность»)**:
+  - New **«📷 Авто по фото (лицо + зеркало)»** button (works directly on plain HTTP via phone camera, zero HTTPS needed!): firmware `POST /api/tree3d/scan?op=compass` lights a 45-second 3-color pure RGB azimuth compass on the real tree (`RED` center · `GREEN` +az · `BLUE` −az), and a single front photo automatically computes **both exact front yaw angle (`±1°`) and left/right mirror chirality** (supporting both 360° wraps and narrow front-only wraps).
+  - Live `Перед (°)` slider + **«⇄ Отразить зеркально»** button with continuous 1.5s WebSocket keepalive light up your **real physical Christmas tree in real time**: **GREEN left · WHITE center stripe · RED right** (dim BLUE back) so you immediately verify orientation before saving.
+- **Full Codebase Audit Fixes**:
+  - **Draw 3D live preview & LED guide dots fixed (`tree3d.htm`)**: fixed `treeMap.leds` → `treeMap.points` (`xyz[0..2]` / `pt.index`) so live drawing maps onto real 3D LED coordinates, added 1.5s keepalive, front-center dashed guide line, and PIN `401` prompt.
+  - **ESP8266 live WebSocket streaming fixed (`tree3d.htm`)**: reduced `0x54` WS chunk size from `180` LEDs (`543 B`, exceeding ESP8266's `528 B` single-frame limit!) to `160` LEDs (`483 B`) across Front Preview, Draw 3D, and Live 3D Music.
+  - **3D GIF cache invalidation fixed (`tree3d.h`, `image_loader.cpp`, `tree3d.cpp`)**: added `MapStore::revision` so rotating, mirroring, or re-uploading `/tree3d.bin` immediately updates `fx 53` GIF projection without rebooting.
+  - **Live 3D Peek (`Просмотр`) upgraded (`tree3d.htm`, `index.js`)**: `/tree?embed=1` now streams real-time running LED colors from WLED's parent WebSocket (`{"lv":true}` with zero extra sockets), and `toggleInfo`/`toggleNodes` cleanly close 3D Peek.
+  - **WebSocket/Beacon conflict fixed (`tree3d.cpp`)**: incoming live `0x54` WS frames now stop any running optical scan beacon (`s_seq.active = false`).
+  - **Front preview viewer sync fixed (`tree3d.htm`)**: fixed inverted `yaw` direction (`yaw = +rad`) and mirrored `rx` in the on-screen 3D viewer to match the physical tree, plus unified `240 ms` default beacon slot across firmware and web UI.
+  - **Complete Russian translations (`ru-ui.js`, `index.js`)**: added all 25 3D effect names (`3D Спираль` .. `3D Зимняя молния`) to the main WLED UI and updated default `tree3dCount` (`25`), `docs/flash.html`, and `readme.md`.
+- **Cleanup**: removed remaining dead `usage.wled.me` telemetry helpers from `index.js` (~2 KB gzipped Flash saved).
+
 ## v1.2.0 (2026-12-26)
 
 - **Next-Gen Online Live Camera 3D Scanner (zero file upload, zero Mixed Content, color-order agnostic)**:
