@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Съёмка ёлки</title>
+  <style>
+    :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #101914; color: #e9f1e9; }
+    body { margin: 0 auto; max-width: 930px; padding: 28px 20px; }
+    h1 { font-size: 1.8rem; margin: 0 0 12px; }
+    p { line-height: 1.5; }
+    #stage { position: relative; width: fit-content; max-width: 100%; margin-top: 16px; }
+    video { display: block; max-width: 100%; background: #080e0a; border-radius: 10px; }
+    #overlay { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+    button, input, select { padding: 8px 12px; font: inherit; border: 1px solid #536e5d; border-radius: 6px; }
+    button { cursor: pointer; } button:disabled { opacity: .48; cursor: default; }
+    #start { background: #b6e3aa; color: #112217; }
+    input { width: 4.5em; } input[type=checkbox] { width: auto; } progress { width: min(100%, 520px); accent-color: #b6e3aa; }
+    #status { min-height: 2em; } .muted { color: #b8cdbf; }
+  </style>
+  <script type="module" src="./camera.js"></script>
+</head>
+<body>
+  <h1>Съёмка ёлки</h1>
+  <a id="music-link" href="/music">Ёлка под музыку</a>
+  <p id="device" class="muted"></p>
+  <p>Поставьте ноутбук неподвижно, чтобы вся ёлка была в кадре. На каждом ракурсе отметьте одни и те же физические точки: верхушку и основание ствола.</p>
+  <div class="controls">
+    <label>Режим <select id="mode"><option value="binary">Двоичные маски</option><option value="single">По одному LED</option></select></label>
+    <button id="camera">Включить камеру</button>
+    <button id="test" disabled>Проверить зелёный свет</button>
+    <button id="reset" disabled>Сбросить отметки</button>
+  </div>
+  <div id="stage" hidden>
+    <video id="video" autoplay playsinline muted></video>
+    <canvas id="overlay" aria-label="Отметьте верхушку и основание ёлки"></canvas>
+  </div>
+  <div class="controls">
+    <label>Яркость LED <input id="level" type="number" min="1" max="255" value="220"></label>
+    <label>Пауза, мс <input id="delay" type="number" min="100" max="1000" value="145"></label>
+    <button id="start" disabled>Сканировать ракурс</button>
+    <button id="stop" disabled>Остановить</button>
+  </div>
+  <progress id="progress" value="0" max="1"></progress>
+  <p id="status" role="status">Проверяю подключение к WLED…</p>
+  <section id="calibration" hidden>
+    <h2>3D-калибровка</h2>
+    <p>Снимите 4–7 ракурсов, переставляя телефон вокруг ёлки. Соседние кадры должны видеть часть одних и тех же веток.</p>
+    <div class="controls">
+      <label>Высота, см <input id="tree-height" type="number" min="30" max="1000" value="180"></label>
+      <label>Шаг LED, см <input id="max-spacing" type="number" min="1" max="100" value="20"></label>
+      <label><input id="interpolate" type="checkbox" checked> Заполнить пропуски</label>
+    </div>
+    <div class="controls">
+      <button id="build-map" disabled>Собрать 3D-карту</button>
+      <a id="open-map" href="./map">Открыть карту</a>
+      <button id="clear-calibration" disabled>Сбросить калибровку</button>
+      <button id="restore-calibration" hidden>Восстановить калибровку</button>
+      <button id="connect-device" hidden>Подключить WLED</button>
+    </div>
+    <img id="last-photo" alt="Последний снятый ракурс" hidden style="width:min(100%, 300px); border-radius:8px;">
+  </section>
+</body>
+</html>

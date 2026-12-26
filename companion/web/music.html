@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ёлка под музыку</title>
+  <style>
+    :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #101914; color: #e9f1e9; }
+    body { margin: 0 auto; max-width: 700px; padding: 32px 22px; }
+    h1 { font-size: 1.8rem; margin: 16px 0 24px; }
+    a { color: #afdfb4; }
+    button, select { font: inherit; border: 1px solid #536e5d; border-radius: 6px; padding: 9px 13px; }
+    button { cursor: pointer; } button:disabled { opacity: .48; cursor: default; }
+    #start { background: #b6e3aa; color: #112217; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 18px 0; }
+    .range { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; max-width: 390px; margin: 16px 0; }
+    .range input { grid-column: span 2; width: 100%; accent-color: #b6e3aa; }
+    .levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 12px; margin-top: 24px; }
+    .levels label { display: grid; gap: 8px; color: #c6dbca; }
+    meter { width: 100%; }
+    #status { min-height: 3em; line-height: 1.5; color: #c6dbca; }
+  </style>
+  <script type="module" src="/music/controller.js"></script>
+</head>
+<body>
+  <a href="/">Сканер</a>
+  <h1>Ёлка под музыку</h1>
+  <p id="devices"></p>
+  <div class="controls">
+    <label>Эффект <select id="effect">
+      <option value="rings">Басовые кольца</option>
+      <option value="spectrum">Полосы по частотам</option>
+      <option value="sparks">Искры на высоких</option>
+      <option value="vu">Волновой эквалайзер</option>
+      <option value="beat-stripes">Полосы в такт</option>
+      <option value="blue-flares">Синие всполохи</option>
+      <option value="red-rain">Красный дождь</option>
+      <option value="music-fire">Огонь в такт</option>
+    </select></label>
+    <button id="start" disabled>Включить микрофон</button>
+    <button id="stop" disabled>Остановить</button>
+  </div>
+  <label class="range" for="sensitivity">Чувствительность <output id="sensitivity-value" for="sensitivity">100%</output>
+    <input id="sensitivity" type="range" min="50" max="250" value="100">
+  </label>
+  <label class="range" for="brightness">Максимальная яркость <output id="brightness-value" for="brightness">40%</output>
+    <input id="brightness" type="range" min="5" max="100" value="40">
+  </label>
+  <div class="levels">
+    <label>Низкие <meter id="low" min="0" max="1" value="0"></meter></label>
+    <label>Средние <meter id="mid" min="0" max="1" value="0"></meter></label>
+    <label>Высокие <meter id="high" min="0" max="1" value="0"></meter></label>
+  </div>
+  <p id="status" role="status">Проверяю 3D-карту…</p>
+</body>
+</html>

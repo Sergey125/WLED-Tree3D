@@ -1,0 +1,30 @@
+; ----------------------------------------------------------------------------
+; platformio_release.ini.template — Universal WLED-Tree3D release board matrix
+; ----------------------------------------------------------------------------
+; Copied to platformio_release.ini by .github/workflows/release.yml.
+; Every board below includes full Tree3D support (/tree UI, /api/tree3d/*,
+; 20 native autonomous 3D effects, live WebSocket music protocol, and verified OTA).
+; ----------------------------------------------------------------------------
+
+[platformio]
+default_envs = nodemcuv2
+               nodemcuv2_160
+               nodemcuv2_compat
+               nodemcuv2_160_tree3d
+               esp8266_2m
+               esp8266_2m_160
+               esp8266_2m_compat
+               esp8266_2m_min
+               esp32dev
+               esp32_eth
+               esp32_wrover
+               lolin_s2_mini
+               esp32c3dev
+               esp32c3dev_qio
+               esp32c3_tree3d
+               esp32S3_wroom2
+               esp32s3_4M_qspi
+               esp32s3dev_8MB_qspi
+               esp32s3dev_8MB_opi
+               esp32s3dev_8MB_none
+               esp32s3dev_16MB_opi

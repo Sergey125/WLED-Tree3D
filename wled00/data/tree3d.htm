@@ -1,0 +1,1975 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1">
+<meta name="theme-color" content="#222222">
+<title>WLED Tree3D</title>
+<style>
+:root{--c1:#111;--c2:#222;--c3:#333;--c4:#444;--c5:#555;--c8:#888;--cd:#ddd;--cf:#fff;--cg:#2c1;--cl:#48a;--cr:#c32;--cy:#a90}
+*{box-sizing:border-box}
+html{touch-action:manipulation;background:var(--c1);color:var(--cf)}
+body{margin:0;background:var(--c1);color:var(--cf);font-family:Helvetica,Verdana,sans-serif;font-size:15px;text-align:center;line-height:1.45;padding-bottom:28px;-webkit-tap-highlight-color:transparent}
+a,a:visited{color:#4af;text-decoration:none}
+.top{position:sticky;top:0;z-index:20;background:var(--c2);border-bottom:1px solid var(--c3);display:flex;align-items:center;justify-content:center;gap:2px;padding:4px 6px;overflow-x:auto}
+.tb{background:transparent;border:0;color:var(--cd);padding:6px 10px;border-radius:14px;cursor:pointer;display:flex;flex-direction:column;align-items:center;min-width:62px;font-family:inherit;transition:background .2s,color .2s}
+.tb:hover{background:var(--c3);color:var(--cf)}
+.tb.act{background:var(--c3);color:var(--cf);box-shadow:inset 0 -2px 0 var(--cl)}
+.tb.on{color:var(--cg)}
+.tb svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;margin-bottom:2px}
+.tb span{font-size:11px;white-space:nowrap}
+.wrap{max-width:640px;margin:0 auto;padding:8px 10px}
+.sec{background:var(--c2);border-radius:20px;padding:12px 14px;margin:10px auto;text-align:center}
+.sec h3{margin:0 0 8px;font-size:16px;font-weight:600;color:var(--cf)}
+.btn,a.btn,a.btn:visited{background:var(--c3);color:var(--cf);font-family:inherit;border:2px solid var(--c3);border-radius:24px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:14px;margin:4px;padding:7px 14px;min-height:36px;cursor:pointer;text-decoration:none;transition:background .2s,border-color .2s}
+.btn:hover:not(:disabled){background:var(--c5);border-color:var(--c5)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.act{background:var(--cl);border-color:var(--cl)}
+.btn.ok{background:#264;border-color:#264}
+.btn.ok:hover:not(:disabled){background:#2d7a52;border-color:#2d7a52}
+.btn.err{background:#922;border-color:#922}
+.btn.err:hover:not(:disabled){background:#b33;border-color:#b33}
+.btn.sm{font-size:13px;padding:5px 11px;min-height:30px;margin:3px}
+.row{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;margin:6px 0}
+.note{font-size:13px;color:var(--c8);margin:4px 0}
+.warn{background:#321;border:1px solid #852;border-radius:14px;padding:10px 12px;font-size:13px;color:#ffd8a8;margin:8px 0;text-align:left}
+.warn b{color:#fff}
+.hide{display:none!important}
+input[type=text],input[type=number],select{background:var(--c3);color:var(--cf);border:2px solid var(--c3);border-radius:14px;padding:6px 10px;font-size:14px;font-family:inherit;outline:none}
+input[type=text]:focus,input[type=number]:focus,select:focus{border-color:var(--cl)}
+input[type=number]{width:76px;text-align:center}
+label.fld{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--cd);margin:3px 6px}
+.sldwrap{display:flex;align-items:center;gap:10px;margin:7px 4px}
+.sldwrap .lbl{width:96px;text-align:right;font-size:13px;color:var(--cd);flex-shrink:0}
+.sldwrap .val{width:38px;text-align:left;font-size:13px;color:var(--c8);flex-shrink:0}
+input[type=range]{-webkit-appearance:none;appearance:none;flex:1;height:14px;border-radius:10px;background:var(--c4);outline:none;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--cf);border:2px solid var(--c3);cursor:pointer}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--cf);border:2px solid var(--c3);cursor:pointer}
+.cvbox{position:relative;width:100%;background:#141414;border-radius:16px;overflow:hidden;border:1px solid var(--c3)}
+#view3d{display:block;width:100%;height:360px;touch-action:none;cursor:grab}
+#view3d:active{cursor:grabbing}
+.cvhud{position:absolute;left:8px;right:8px;top:8px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;font-size:12px;color:var(--cd)}
+.cvhud .pill{background:rgba(17,17,17,.75);border:1px solid var(--c3);border-radius:12px;padding:3px 9px;pointer-events:auto}
+.fxgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:6px;margin-top:8px}
+.fxgrid .btn{margin:0;width:100%;font-size:13px;padding:7px 8px;border-radius:16px}
+.stage{position:relative;width:100%;background:#000;border-radius:16px;overflow:hidden;border:1px solid var(--c3);margin:8px 0}
+.stage video,.stage canvas{display:block;width:100%;height:auto}
+.stage canvas{position:absolute;inset:0;height:100%;cursor:crosshair}
+progress{width:100%;height:10px;border-radius:8px;overflow:hidden;border:0;background:var(--c3);accent-color:var(--cl)}
+.vlist{display:flex;flex-direction:column;gap:6px;margin:8px 0;text-align:left}
+.vitem{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--c1);border:1px solid var(--c3);border-radius:14px;padding:6px 10px;font-size:13px}
+.meters{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}
+.mbar{background:var(--c1);border-radius:12px;padding:6px 8px;border:1px solid var(--c3)}
+.mbar .trk{height:8px;background:var(--c3);border-radius:6px;overflow:hidden;margin-top:4px}
+.mbar .fil{height:100%;width:0%;transition:width .06s linear;border-radius:6px}
+.kv{width:100%;border-collapse:collapse;font-size:14px;text-align:left;margin:6px 0}
+.kv td{padding:5px 8px;border-bottom:1px solid var(--c3)}
+.kv td:first-child{color:var(--c8);width:48%}
+.kv td:last-child{text-align:right;font-weight:500}
+.hostbar{background:var(--c2);border-bottom:1px solid var(--c3);padding:6px 10px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;font-size:13px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--c8);vertical-align:middle;margin-right:4px}
+.dot.ok{background:var(--cg)}.dot.err{background:var(--cr)}
+#toast{opacity:0;background:#264;border-radius:10px;bottom:20px;color:#fff;font-size:15px;padding:11px 18px;pointer-events:none;position:fixed;left:50%;transform:translateX(-50%);z-index:50;max-width:92%;transition:opacity .25s}
+#toast.show{opacity:1}
+#toast.err{background:#b21}
+audio{width:100%;margin-top:6px;border-radius:12px}
+@media(max-width:600px){.top{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;padding:4px 3px;overflow:hidden}.tb{min-width:0;width:100%;padding:5px 1px}.tb svg{width:20px;height:20px}.tb span{font-size:10px;max-width:100%;overflow:hidden;text-overflow:ellipsis}#view3d{height:300px}.fxgrid{grid-template-columns:repeat(2,1fr)}.sldwrap .lbl{width:82px}}
+</style>
+</head>
+<body data-no-i18n>
+
+<div class="top">
+  <button class="tb" id="bBack" title="WLED">
+    <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+    <span data-i="back">WLED</span>
+  </button>
+  <button class="tb act" data-tab="map">
+    <svg viewBox="0 0 24 24"><path d="M12 2l5 8h-3l4 6h-3l4 5H5l4-5H6l4-6H7z"/></svg>
+    <span data-i="tMap">3D Карта</span>
+  </button>
+  <button class="tb" data-tab="scan">
+    <svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+    <span data-i="tScan">Сканер</span>
+  </button>
+  <button class="tb" data-tab="music">
+    <svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+    <span data-i="tMusic">Музыка</span>
+  </button>
+  <button class="tb" data-tab="info">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+    <span data-i="tInfo">Инфо / OTA</span>
+  </button>
+  <button class="tb" id="bPwr">
+    <svg viewBox="0 0 24 24"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+    <span data-i="pwr">Питание</span>
+  </button>
+</div>
+
+<div class="hostbar hide" id="hostbar">
+  <span><span class="dot" id="connDot"></span><span data-i="ctrl">Контроллер WLED:</span></span>
+  <input id="hostInp" type="text" placeholder="192.168.1.100" style="width:155px">
+  <button class="btn sm ok" id="bConn" data-i="connect">Подключить</button>
+</div>
+
+<div class="hostbar hide" id="pinbar">
+  <span data-i="pinMsg">Настройки защищены PIN-кодом:</span>
+  <input id="pinInp" type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="width:86px;text-align:center">
+  <button class="btn sm ok" id="bPinUnlock" data-i="pinUnlock">Разблокировать</button>
+</div>
+
+<div class="wrap">
+
+  <!-- TAB 1: 3D MAP & NATIVE EFFECTS -->
+  <section id="tab-map">
+    <div class="sec">
+      <div class="cvbox">
+        <canvas id="view3d"></canvas>
+        <div class="cvhud">
+          <span class="pill" id="mapBadge">…</span>
+          <span class="pill">
+            <button class="btn sm" id="bSpin" style="margin:0;padding:2px 8px;min-height:24px" data-i="spin">Вращение</button>
+            <button class="btn sm" id="bZin" style="margin:0;padding:2px 8px;min-height:24px">+</button>
+            <button class="btn sm" id="bZout" style="margin:0;padding:2px 8px;min-height:24px">−</button>
+          </span>
+        </div>
+      </div>
+      <div class="note" id="mapHint" data-i="mapHint">Вращайте пальцем или мышью · нажмите на точку, чтобы подсветить этот LED на ёлке</div>
+    </div>
+
+    <div class="sec">
+      <h3 data-i="fxTitle">Встроенные 3D-эффекты</h3>
+      <div class="sldwrap">
+        <span class="lbl" data-i="bri">Яркость</span>
+        <input id="sBri" type="range" min="1" max="255" value="180">
+        <span class="val" id="vBri">180</span>
+      </div>
+      <div class="sldwrap">
+        <span class="lbl" data-i="spd">Скорость</span>
+        <input id="sSpd" type="range" min="0" max="255" value="128">
+        <span class="val" id="vSpd">128</span>
+      </div>
+      <div class="sldwrap">
+        <span class="lbl" data-i="int">Интенсивность</span>
+        <input id="sInt" type="range" min="0" max="255" value="128">
+        <span class="val" id="vInt">128</span>
+      </div>
+      <div class="fxgrid" id="fxGrid"></div>
+    </div>
+
+    <div class="sec">
+      <h3 data-i="mapFileTitle">Файл 3D-карты</h3>
+      <div class="row">
+        <label class="btn" style="cursor:pointer"><span data-i="impMap">Загрузить map.json</span><input id="fMap" type="file" accept=".json,application/json" class="hide"></label>
+        <button class="btn" id="bExpMap" data-i="expMap">Скачать map.json</button>
+        <button class="btn err" id="bDelMap" data-i="delMap">Сбросить карту</button>
+      </div>
+      <div class="note" id="mapMeta">—</div>
+    </div>
+  </section>
+
+  <!-- TAB 2: CAMERA 3D SCANNER -->
+  <section id="tab-scan" class="hide">
+    <div class="sec">
+      <h3 data-i="vidTitle">1. Видео-сканер (работает без HTTPS прямо с телефона)</h3>
+      <div class="note" data-i="vidHelp">1) Запустите световой цикл на ёлке · 2) Снимите 10–12 сек видео неподвижно (2 синие вспышки) · 3) Отметьте верхушку и основание и нажмите «Распознать ракурс». Повторите с 2–6 сторон.</div>
+      <div class="row">
+        <button class="btn ok" id="bSeqStart" data-i="seqStart">1. Запустить цикл на ёлке</button>
+        <button class="btn err" id="bSeqStop" disabled data-i="seqStop">Стоп цикл</button>
+        <label class="btn act" style="cursor:pointer"><span data-i="pickVid">2. Снять / выбрать видео</span><input id="fScanVid" type="file" accept="video/*" capture="environment" class="hide"></label>
+      </div>
+      <div class="row">
+        <label class="fld"><span data-i="scanBri">Яркость:</span><input id="scanLvl" type="number" min="24" max="255" value="190"></label>
+        <label class="fld"><span data-i="slotMs">Слот (мс):</span><input id="seqSlotMs" type="number" min="160" max="500" value="260"></label>
+        <button class="btn sm" id="bTestGreen" data-i="testGreen">Тест зелёным</button>
+        <button class="btn sm" id="bResetMarks" disabled data-i="resetMarks">Сброс меток</button>
+      </div>
+      <div class="stage hide" id="stage">
+        <video id="camVid" playsinline muted></video>
+        <canvas id="camOv"></canvas>
+      </div>
+      <div class="row">
+        <button class="btn ok" id="bDecVid" disabled data-i="decVid">3. Распознать ракурс из видео</button>
+        <button class="btn err" id="bStopScan" disabled data-i="stop">Стоп</button>
+      </div>
+      <progress id="scanProg" max="1" value="0"></progress>
+      <div class="note" id="scanStatus" data-i="scanIdle">Нажмите «1. Запустить цикл на ёлке», затем снимите короткое видео камерой телефона (работает по обычному HTTP).</div>
+    </div>
+
+    <div class="sec">
+      <h3 data-i="buildTitle">2. Сборка 3D-карты в браузере</h3>
+      <div class="vlist" id="viewList"></div>
+      <div class="row">
+        <label class="fld"><span data-i="treeH">Высота ёлки (см):</span><input id="treeH" type="number" min="30" max="1000" value="180"></label>
+        <label class="fld"><span data-i="maxSp">Макс. шаг LED (см):</span><input id="maxSp" type="number" min="4" max="80" value="20"></label>
+        <label class="fld"><input id="interpChk" type="checkbox" checked><span data-i="interp">Интерполировать пропуски</span></label>
+      </div>
+      <div class="row">
+        <button class="btn ok" id="bBuild3D" disabled data-i="buildSave">Собрать 3D-карту и сохранить в WLED</button>
+      </div>
+      <div class="row">
+        <button class="btn sm" id="bExpViews" disabled data-i="expViews">Экспорт ракурсов JSON</button>
+        <label class="btn sm" style="cursor:pointer"><span data-i="impViews">Импорт ракурсов JSON</span><input id="fViews" type="file" accept=".json,application/json" multiple class="hide"></label>
+        <button class="btn sm err" id="bClrViews" disabled data-i="clrViews">Очистить ракурсы</button>
+      </div>
+    </div>
+
+    <div class="sec hide" id="liveCamSec">
+      <h3 data-i="camTitle">Дополнительно: живая камера (HTTPS / localhost)</h3>
+      <div class="row">
+        <button class="btn" id="bCam" data-i="camStart">Включить живую камеру</button>
+        <button class="btn" id="bCamFlip" disabled data-i="camFlip">Сменить камеру</button>
+        <a class="btn sm hide" id="httpsLink" target="_blank" rel="noopener" data-i="openHttps">Открыть HTTPS-студию</a>
+      </div>
+      <div class="row">
+        <label class="fld"><span data-i="mode">Режим:</span>
+          <select id="scanMode">
+            <option value="binary" data-i="modeBin">Бинарные маски (быстро)</option>
+            <option value="single" data-i="modeOne">По одному LED (точно)</option>
+          </select>
+        </label>
+        <label class="fld"><span data-i="scanDelay">Пауза (мс):</span><input id="scanDly" type="number" min="60" max="900" value="160"></label>
+        <button class="btn ok sm" id="bScan" disabled data-i="scanStart">Снять ракурс</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: MUSIC VISUALIZER -->
+  <section id="tab-music" class="hide">
+    <div class="sec">
+      <h3 data-i="musTitle">Музыкальный режим (поток на ёлку)</h3>
+      <div class="row">
+        <label class="fld"><span data-i="src">Источник:</span>
+          <select id="musSrc">
+            <option value="mic" data-i="srcMic">Микрофон</option>
+            <option value="file" data-i="srcFile">Аудиофайл (работает без HTTPS)</option>
+          </select>
+        </label>
+        <label class="fld"><span data-i="fx">Эффект:</span>
+          <select id="musMode">
+            <option value="rings" data-i="mRings">Кольца</option>
+            <option value="spectrum" data-i="mSpec">Спектр</option>
+            <option value="sparks" data-i="mSparks">Искры</option>
+            <option value="vu" data-i="mVu">Волны частот</option>
+            <option value="beat-stripes" data-i="mBeat">Полосы бита</option>
+            <option value="blue-flares" data-i="mBlue">Синие вспышки</option>
+            <option value="red-rain" data-i="mRed">Красный дождь</option>
+            <option value="music-fire" data-i="mFire">Огонь музыки</option>
+          </select>
+        </label>
+      </div>
+      <div id="musFileBox" class="hide">
+        <div class="row">
+          <label class="btn sm" style="cursor:pointer"><span data-i="pickAudio">Выбрать аудиофайл (MP3/WAV/OGG)</span><input id="fAudio" type="file" accept="audio/*" class="hide"></label>
+        </div>
+        <audio id="audEl" controls></audio>
+      </div>
+      <div class="sldwrap">
+        <span class="lbl" data-i="sens">Чувствит.</span>
+        <input id="sSens" type="range" min="40" max="240" value="120">
+        <span class="val" id="vSens">1.2</span>
+      </div>
+      <div class="sldwrap">
+        <span class="lbl" data-i="bri">Яркость</span>
+        <input id="sMBri" type="range" min="10" max="100" value="90">
+        <span class="val" id="vMBri">90%</span>
+      </div>
+      <div class="meters">
+        <div class="mbar"><div style="font-size:12px;color:var(--cd)" data-i="low">Бас</div><div class="trk"><div class="fil" id="mLow" style="background:#f35"></div></div></div>
+        <div class="mbar"><div style="font-size:12px;color:var(--cd)" data-i="mid">Середина</div><div class="trk"><div class="fil" id="mMid" style="background:#2e8"></div></div></div>
+        <div class="mbar"><div style="font-size:12px;color:var(--cd)" data-i="high">Верх</div><div class="trk"><div class="fil" id="mHigh" style="background:#48f"></div></div></div>
+      </div>
+      <div class="row">
+        <button class="btn ok" id="bMusStart" data-i="musStart">Запустить поток</button>
+        <button class="btn err" id="bMusStop" disabled data-i="stop">Стоп</button>
+      </div>
+      <div class="note" id="musStatus" data-i="musIdle">Нажмите «Запустить поток», чтобы транслировать 3D-светомузыку через WebSocket.</div>
+    </div>
+  </section>
+
+  <!-- TAB 4: INFO & OTA -->
+  <section id="tab-info" class="hide">
+    <div class="sec">
+      <h3 data-i="infoTitle">Контроллер и автообновление</h3>
+      <table class="kv" id="infoTbl"></table>
+      <div class="row" style="margin-top:10px">
+        <a class="btn ok" id="lOta" href="/update" data-i="btnOta">Автообновление OTA</a>
+        <a class="btn" id="lLeds" href="/settings/leds" data-i="btnLeds">Настройки LED</a>
+        <a class="btn" id="lSec" href="/settings/sec" data-i="btnSec">Защита PIN / Безопасность</a>
+        <a class="btn" id="lWifi" href="/settings/wifi" data-i="btnWifi">Настройки Wi-Fi</a>
+        <a class="btn" id="lHome" href="/" data-i="btnHome">Главная WLED</a>
+      </div>
+      <div class="row">
+        <button class="btn sm err hide" id="bLockPin" data-i="lockPin">Заблокировать PIN</button>
+        <label class="fld"><span data-i="langLbl">Язык:</span><select id="selLang"><option value="ru">Русский</option><option value="en">English</option></select></label>
+        <button class="btn sm" id="bRefInfo" data-i="refresh">Обновить</button>
+      </div>
+      <div class="note">WLED-Tree3D · <a href="https://github.com/Sergey125/WLED-Tree3D" target="_blank" rel="noopener">GitHub</a></div>
+    </div>
+  </section>
+
+</div>
+
+<div id="toast"></div>
+
+<script id="tree3d-core">
+// Pure-JS Tree3D math: binary camera decoder, multi-view 3D reconstructor, TR3D binary codec, WebAudio music renderer.
+const TR3D_MAGIC = 0x44335254;
+const COORD_SCALE = 10000;
+const clamp01 = v => v < 0 ? 0 : (v > 1 ? 1 : v);
+
+function ledChecksum(index) {
+  return (index ^ (index >> 4) ^ (index >> 8) ^ (index >> 12)) & 15;
+}
+
+function colorSignal(data, offset, channel) {
+  return 3 * data[offset + channel] - data[offset] - data[offset + 1] - data[offset + 2];
+}
+
+class PatternDecoder {
+  constructor(dark, width, height, count, channel) {
+    this.dark = dark;
+    this.width = width;
+    this.height = height;
+    this.count = count;
+    this.channel = channel;
+    this.codes = new Uint16Array(width * height);
+    this.weakest = new Uint8Array(width * height).fill(255);
+    this.strongest = new Uint8Array(width * height);
+  }
+  add(bit, normal, inverted) {
+    const mask = 1 << bit;
+    for (let px = 0, off = 0; px < this.codes.length; px++, off += 4) {
+      const a = colorSignal(normal, off, this.channel);
+      const b = colorSignal(inverted, off, this.channel);
+      if (a > b) this.codes[px] |= mask;
+      const rise = Math.max(a, b) - colorSignal(this.dark, off, this.channel);
+      const st = Math.max(0, Math.min(255, Math.abs(a - b), 1.4 * rise));
+      if (st < this.weakest[px]) this.weakest[px] = st;
+      if (st > this.strongest[px]) this.strongest[px] = st;
+    }
+  }
+  candidates(verif) {
+    const {width, height, count, codes, weakest, strongest} = this;
+    const out = Array.from({length: count}, () => []);
+    const valid = new Uint8Array(codes.length);
+    const queue = new Int32Array(codes.length);
+    for (let i = 0; i < valid.length; i++) {
+      if (codes[i] < count && strongest[i] >= 32 && weakest[i] >= Math.max(16, 0.24 * strongest[i])) valid[i] = 1;
+    }
+    for (let s = 0; s < valid.length; s++) {
+      if (!valid[s]) continue;
+      const idx = codes[s], chk = ledChecksum(idx);
+      let sz = 0, mass = 0, sx = 0, sy = 0, peak = 0, ok = 0, bad = 0;
+      const enq = i => { if (valid[i] && codes[i] === idx) { valid[i] = 0; queue[sz++] = i; } };
+      enq(s);
+      for (let h = 0; h < sz; h++) {
+        const i = queue[h], x = i % width, y = (i - x) / width, w = weakest[i];
+        mass += w; sx += x * w; sy += y * w; if (w > peak) peak = w;
+        const rp = verif.strongest[i], rw = verif.weakest[i];
+        if (rp >= 24 && rw >= Math.max(12, 0.23 * rp)) {
+          if (verif.codes[i] === chk) ok += w; else bad += w;
+        }
+        if (x > 0) enq(i - 1);
+        if (x + 1 < width) enq(i + 1);
+        if (y > 0) enq(i - width);
+        if (y + 1 < height) enq(i + width);
+      }
+      if (sz >= 2 && sz <= codes.length * 0.002 && ok >= 0.15 * mass && ok > bad) {
+        out[idx].push({x: sx / mass, y: sy / mass, quality: peak + Math.min(sz, 24)});
+      }
+    }
+    return out.map(b => b.sort((a, c) => c.quality - a.quality).slice(0, 5));
+  }
+}
+
+function selectNearby(candidates, top, base, stepOverHeight = 0.09) {
+  const ux = top[0] - base[0], uy = top[1] - base[1], H = Math.hypot(ux, uy);
+  if (H < 10) return {};
+  const step = Math.max(8, H * stepOverHeight), nodes = [];
+  let best = null;
+  for (let idx = 0; idx < candidates.length; idx++) {
+    for (const pt of candidates[idx]) {
+      const dx = pt.x - base[0], dy = pt.y - base[1];
+      const v = (dx * ux + dy * uy) / (H * H), h = (-dx * uy + dy * ux) / (H * H);
+      if (v < -0.10 || v > 1.10 || Math.abs(h) > 0.55) continue;
+      const rew = 1 + Math.min(1, pt.quality / 130);
+      const node = {x: pt.x, y: pt.y, index: idx, score: rew, prev: null};
+      for (const b of nodes) {
+        const gap = idx - b.index;
+        if (!gap) continue;
+        const ratio = Math.hypot(pt.x - b.x, pt.y - b.y) / (step * gap);
+        if (ratio > 2.1) continue;
+        const sc = b.score + rew - 0.75 * ratio * ratio / Math.sqrt(gap);
+        if (sc > node.score) { node.score = sc; node.prev = b; }
+      }
+      nodes.push(node);
+      if (!best || node.score > best.score) best = node;
+    }
+  }
+  const acc = {};
+  for (let n = best; n; n = n.prev) acc[n.index] = [Math.round(n.x * 10) / 10, Math.round(n.y * 10) / 10];
+  return acc;
+}
+
+function quantile(arr, q) {
+  if (!arr.length) return 0;
+  const s = arr.slice().sort((a, b) => a - b);
+  const pos = q * (s.length - 1), lo = Math.floor(pos), hi = Math.ceil(pos);
+  return s[lo] + (s[hi] - s[lo]) * (pos - lo);
+}
+
+function huber(r, d) {
+  const a = Math.abs(r);
+  return a <= d ? 0.5 * a * a : d * (a - 0.5 * d);
+}
+
+function solveLinear(A, b) {
+  const n = b.length;
+  const M = A.map((row, i) => row.concat([b[i]]));
+  for (let c = 0; c < n; c++) {
+    let piv = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[piv][c])) piv = r;
+    if (Math.abs(M[piv][c]) < 1e-11) return null;
+    if (piv !== c) { const t = M[c]; M[c] = M[piv]; M[piv] = t; }
+    const div = M[c][c];
+    for (let j = c; j <= n; j++) M[c][j] /= div;
+    for (let r = 0; r < n; r++) {
+      if (r === c) continue;
+      const f = M[r][c];
+      for (let j = c; j <= n; j++) M[r][j] -= f * M[c][j];
+    }
+  }
+  return M.map(row => row[n]);
+}
+
+function projCam(p, cam) {
+  const ct = Math.cos(cam.th), st = Math.sin(cam.th);
+  const xc = p[0] * ct - p[2] * st;
+  const zc = p[0] * st + p[2] * ct;
+  const den = Math.max(0.25, 1 - cam.rho * zc);
+  const s = 1 / den;
+  return [s * xc + cam.du, cam.e + s * (p[1] - cam.e) + cam.dv, zc];
+}
+
+function triangulatePoint(obsList, cams, weights) {
+  // Exact linear pinhole triangulation in (x, z) + perspective-corrected y.
+  let a11 = 0, a12 = 0, a22 = 0, b1 = 0, b2 = 0;
+  for (let m = 0; m < obsList.length; m++) {
+    const o = obsList[m], c = cams[o.k], w = weights ? weights[m] : 1;
+    const ct = Math.cos(c.th), st = Math.sin(c.th);
+    const tu = o.u - c.du;
+    const a = ct + c.rho * tu * st;
+    const b = -st + c.rho * tu * ct;
+    a11 += w * a * a; a12 += w * a * b; a22 += w * b * b;
+    b1 += w * a * tu; b2 += w * b * tu;
+  }
+  const det = a11 * a22 - a12 * a12;
+  if (det < 0.025) return null;
+  const x = (b1 * a22 - b2 * a12) / det;
+  const z = (a11 * b2 - a12 * b1) / det;
+  let ySum = 0, wSum = 0;
+  for (let m = 0; m < obsList.length; m++) {
+    const o = obsList[m], c = cams[o.k], w = weights ? weights[m] : 1;
+    const zc = x * Math.sin(c.th) + z * Math.cos(c.th);
+    const yk = c.e + (o.v - c.dv - c.e) * (1 - c.rho * zc);
+    ySum += w * yk; wSum += w;
+  }
+  return [x, ySum / Math.max(1e-9, wSum), z];
+}
+
+function triangulateAll(perLed, activeSet, cams, irls = false) {
+  const pts = new Map();
+  for (const [idx, list] of perLed) {
+    const obs = list.filter(o => activeSet.has(o.k));
+    if (obs.length < 2) continue;
+    let p = triangulatePoint(obs, cams, null);
+    if (!p) continue;
+    if (irls && obs.length >= 3) {
+      const ws = obs.map(o => {
+        const pr = projCam(p, cams[o.k]);
+        const e = Math.hypot(pr[0] - o.u, pr[1] - o.v);
+        return e <= 0.015 ? 1 : 0.015 / e;
+      });
+      const p2 = triangulatePoint(obs, cams, ws);
+      if (p2) p = p2;
+    }
+    if (Math.hypot(p[0], p[2]) < 1.5 && p[1] > -0.35 && p[1] < 1.35) pts.set(idx, p);
+  }
+  return pts;
+}
+
+function circularityRatio(pts) {
+  let sx = 0, sz = 0, n = 0;
+  for (const p of pts.values()) { sx += p[0]; sz += p[2]; n++; }
+  if (n < 8) return 10;
+  const mx = sx / n, mz = sz / n;
+  let cxx = 0, cxz = 0, czz = 0;
+  for (const p of pts.values()) {
+    const dx = p[0] - mx, dz = p[2] - mz;
+    cxx += dx * dx; cxz += dx * dz; czz += dz * dz;
+  }
+  const tr = cxx + czz, disc = Math.sqrt(Math.max(0, (cxx - czz) * (cxx - czz) + 4 * cxz * cxz));
+  const l1 = 0.5 * (tr + disc), l2 = Math.max(1e-9, 0.5 * (tr - disc));
+  return Math.sqrt(l1 / l2);
+}
+
+function reprojLoss(perLed, pts, activeSet, cams, delta = 0.015) {
+  let loss = 0, cnt = 0;
+  for (const [idx, p] of pts) {
+    const list = perLed.get(idx);
+    for (const o of list) {
+      if (!activeSet.has(o.k)) continue;
+      const pr = projCam(p, cams[o.k]);
+      loss += huber(pr[0] - o.u, delta) + huber(pr[1] - o.v, delta);
+      cnt++;
+    }
+  }
+  return cnt ? loss / cnt : 1e6;
+}
+
+function reconstructViews(views, opts = {}) {
+  const treeHeightCm = opts.treeHeightCm || 180;
+  const maxSpacingCm = opts.maxSpacingCm || 20;
+  const doInterp = opts.interpolate !== false;
+  if (!Array.isArray(views) || views.length < 2) throw new Error('Нужно минимум 2 ракурса.');
+  const count = views[0].count;
+  if (!count || count < 12) throw new Error('Некорректное число LED в ракурсах.');
+
+  // 1. Normalize each view by Top & Base markers and filter side outliers.
+  const norm = views.map((vw, k) => {
+    const ux = vw.top[0] - vw.base[0], uy = vw.top[1] - vw.base[1];
+    const H = Math.hypot(ux, uy);
+    if (H < 20) throw new Error('Отметки верхушки и основания слишком близко в ракурсе ' + (k + 1));
+    const vx = ux / H, vy = uy / H, rx = -vy, ry = vx;
+    const raw = [];
+    for (const [key, xy] of Object.entries(vw.points || {})) {
+      const idx = parseInt(key, 10);
+      if (!Number.isInteger(idx) || idx < 0 || idx >= count) continue;
+      const dx = xy[0] - vw.base[0], dy = xy[1] - vw.base[1];
+      raw.push({k, idx, u: (dx * rx + dy * ry) / H, v: (dx * vx + dy * vy) / H});
+    }
+    const core = raw.filter(o => o.v > 0.15 && o.v < 0.80).map(o => Math.abs(o.u));
+    const maxW = core.length >= 12 ? Math.max(0.18, 1.7 * quantile(core, 0.7)) : 0.55;
+    const kept = raw.filter(o => Math.abs(o.u) <= maxW && o.v >= -0.08 && o.v <= 1.08);
+    return {k, H, obs: kept, map: new Map(kept.map(o => [o.idx, o]))};
+  });
+
+  const perLed = new Map();
+  for (const vw of norm) {
+    for (const o of vw.obs) {
+      if (!perLed.has(o.idx)) perLed.set(o.idx, []);
+      perLed.get(o.idx).push(o);
+    }
+  }
+
+  // 2. Choose initial pair with strongest overlap.
+  let vA = 0, vB = 1, bestOv = -1;
+  for (let a = 0; a < norm.length; a++) {
+    for (let b = a + 1; b < norm.length; b++) {
+      let ov = 0;
+      for (const idx of norm[a].map.keys()) if (norm[b].map.has(idx)) ov++;
+      if (ov > bestOv) { bestOv = ov; vA = a; vB = b; }
+    }
+  }
+  if (bestOv < 8) throw new Error('Слишком мало общих LED между ракурсами (' + bestOv + ').');
+
+  // Optional 3rd anchor view to disambiguate camera azimuths globally.
+  let vC = -1, bestC = 0;
+  for (let c = 0; c < norm.length; c++) {
+    if (c === vA || c === vB) continue;
+    let ov = 0;
+    for (const idx of norm[c].map.keys()) if (norm[vA].map.has(idx) && norm[vB].map.has(idx)) ov++;
+    if (ov > bestC) { bestC = ov; vC = c; }
+  }
+
+  const cams = norm.map(() => ({th: 0, rho: 0.22, e: 0.48, du: 0, dv: 0}));
+  const active = new Set([vA, vB]);
+
+  // Coarse grid search for initial angle of vB (and vC if available).
+  let bestScore = Infinity, bestInit = {thB: Math.PI / 2, thC: Math.PI, rho: 0.22};
+  const deg = Math.PI / 180;
+  if (vC >= 0 && bestC >= 6) {
+    const act3 = new Set([vA, vB, vC]);
+    for (const sign of [1, -1]) {
+      let sBest = Infinity, sThB = sign * 90 * deg, sThC = 180 * deg;
+      for (let dB = 25; dB <= 155; dB += 8) {
+        cams[vB].th = sign * dB * deg;
+        const pts2 = triangulateAll(perLed, active, cams);
+        if (pts2.size < 8) continue;
+        let bestCScore = Infinity, bestThC = 0;
+        for (let dC = 0; dC < 360; dC += 6) {
+          cams[vC].th = dC * deg;
+          let err = 0, cnt = 0;
+          for (const [idx, p] of pts2) {
+            const o = norm[vC].map.get(idx);
+            if (!o) continue;
+            const pr = projCam(p, cams[vC]);
+            err += huber(pr[0] - o.u, 0.02) + huber(pr[1] - o.v, 0.02);
+            cnt++;
+          }
+          if (cnt >= 6 && err / cnt < bestCScore) { bestCScore = err / cnt; bestThC = dC * deg; }
+        }
+        cams[vC].th = bestThC;
+        const pts3 = triangulateAll(perLed, act3, cams);
+        const rLoss = reprojLoss(perLed, pts3, act3, cams, 0.02);
+        if (rLoss < sBest) { sBest = rLoss; sThB = cams[vB].th; sThC = bestThC; }
+      }
+      // Fine 1-deg local refinement for this chirality sign so perspective resolves front vs back cleanly.
+      for (let dB = -6; dB <= 6; dB += 1) {
+        cams[vB].th = sThB + dB * deg;
+        for (let dC = -5; dC <= 5; dC += 1) {
+          cams[vC].th = sThC + dC * deg;
+          const pts3 = triangulateAll(perLed, act3, cams);
+          if (pts3.size < 8) continue;
+          const rLoss = reprojLoss(perLed, pts3, act3, cams, 0.015);
+          if (rLoss < bestScore) { bestScore = rLoss; bestInit = {thB: cams[vB].th, thC: cams[vC].th, rho: 0.22}; }
+        }
+      }
+    }
+    cams[vB].th = bestInit.thB;
+    cams[vC].th = bestInit.thC;
+    active.add(vC);
+  } else {
+    // 2-view mode: combine vertical perspective residual + cone circularity + consecutive wire compactness.
+    for (const rho of [0.12, 0.24, 0.36]) {
+      cams[vA].rho = cams[vB].rho = rho;
+      for (let dB = 25; dB <= 155; dB += 5) {
+        for (const sign of [1, -1]) {
+          cams[vB].th = sign * dB * deg;
+          const pts2 = triangulateAll(perLed, active, cams);
+          if (pts2.size < 8) continue;
+          const vLoss = reprojLoss(perLed, pts2, active, cams, 0.02);
+          const circ = circularityRatio(pts2);
+          const sorted = Array.from(pts2.keys()).sort((a, b) => a - b);
+          let wSum = 0, wCnt = 0;
+          for (let j = 1; j < sorted.length; j++) {
+            const gap = sorted[j] - sorted[j - 1];
+            if (gap <= 2) {
+              const p1 = pts2.get(sorted[j - 1]), p2 = pts2.get(sorted[j]);
+              wSum += Math.hypot(p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]) / gap;
+              wCnt++;
+            }
+          }
+          const wirePen = wCnt ? wSum / wCnt : 0.1;
+          const score = vLoss * 6 + 0.015 * Math.pow(circ - 1, 2) + 0.03 * wirePen;
+          if (score < bestScore) { bestScore = score; bestInit = {thB: cams[vB].th, thC: 0, rho}; }
+        }
+      }
+    }
+    cams[vA].rho = cams[vB].rho = bestInit.rho;
+    cams[vB].th = bestInit.thB;
+  }
+
+  // 3. Incrementally attach any remaining views.
+  while (active.size < norm.length) {
+    const pts = triangulateAll(perLed, active, cams, true);
+    let nextK = -1, nextOv = 0;
+    for (let k = 0; k < norm.length; k++) {
+      if (active.has(k)) continue;
+      let ov = 0;
+      for (const idx of norm[k].map.keys()) if (pts.has(idx)) ov++;
+      if (ov > nextOv) { nextOv = ov; nextK = k; }
+    }
+    if (nextK < 0 || nextOv < 5) break;
+    let bestTh = 0, bestErr = Infinity;
+    for (let d = 0; d < 360; d += 4) {
+      cams[nextK].th = d * deg;
+      let err = 0, cnt = 0;
+      for (const [idx, p] of pts) {
+        const o = norm[nextK].map.get(idx);
+        if (!o) continue;
+        const pr = projCam(p, cams[nextK]);
+        err += huber(pr[0] - o.u, 0.02) + huber(pr[1] - o.v, 0.02);
+        cnt++;
+      }
+      if (cnt && err / cnt < bestErr) { bestErr = err / cnt; bestTh = d * deg; }
+    }
+    cams[nextK].th = bestTh;
+    active.add(nextK);
+  }
+
+  // 4. Joint alternating refinement (Gauss-Newton per camera + IRLS triangulation).
+  const activeList = Array.from(active).sort((a, b) => a - b);
+  let pts = triangulateAll(perLed, active, cams, true);
+  for (let iter = 0; iter < 24; iter++) {
+    for (const k of activeList) {
+      const c = cams[k];
+      const fixTh = (k === vA) || (activeList.length === 2);
+      const keys = fixTh ? ['rho', 'e', 'du', 'dv'] : ['th', 'rho', 'e', 'du', 'dv'];
+      const np = keys.length;
+      const JtJ = Array.from({length: np}, () => new Array(np).fill(0));
+      const Jtr = new Array(np).fill(0);
+      const eps = 1e-4;
+      for (const [idx, p] of pts) {
+        const o = norm[k].map.get(idx);
+        if (!o) continue;
+        const baseP = projCam(p, c);
+        const ru = baseP[0] - o.u, rv = baseP[1] - o.v;
+        const em = Math.hypot(ru, rv);
+        const w = em <= 0.015 ? 1 : 0.015 / em;
+        const ju = new Array(np), jv = new Array(np);
+        for (let j = 0; j < np; j++) {
+          const prop = keys[j], orig = c[prop];
+          c[prop] = orig + eps;
+          const pp = projCam(p, c);
+          c[prop] = orig;
+          ju[j] = (pp[0] - baseP[0]) / eps;
+          jv[j] = (pp[1] - baseP[1]) / eps;
+        }
+        for (let r = 0; r < np; r++) {
+          Jtr[r] -= w * (ju[r] * ru + jv[r] * rv);
+          for (let col = r; col < np; col++) {
+            const v = w * (ju[r] * ju[col] + jv[r] * jv[col]);
+            JtJ[r][col] += v;
+            if (r !== col) JtJ[col][r] += v;
+          }
+        }
+      }
+      for (let j = 0; j < np; j++) JtJ[j][j] += 1e-4;
+      const step = solveLinear(JtJ, Jtr);
+      if (step) {
+        for (let j = 0; j < np; j++) {
+          const prop = keys[j];
+          const lim = prop === 'th' ? 0.25 : 0.08;
+          c[prop] += Math.max(-lim, Math.min(lim, step[j]));
+        }
+        c.rho = Math.max(0.02, Math.min(0.45, c.rho));
+        c.e = Math.max(0.10, Math.min(0.90, c.e));
+        c.du = Math.max(-0.08, Math.min(0.08, c.du));
+        c.dv = Math.max(-0.08, Math.min(0.08, c.dv));
+      }
+    }
+    pts = triangulateAll(perLed, active, cams, true);
+  }
+
+  // 5. Evaluate per-point support and pixel reprojection error.
+  const tolPx = Math.max(8, 0.012 * Math.max(views[0].size[0], views[0].size[1]));
+  const rawRecs = [];
+  for (const [idx, p] of pts) {
+    const list = perLed.get(idx).filter(o => active.has(o.k));
+    const errs = [];
+    for (const o of list) {
+      const pr = projCam(p, cams[o.k]);
+      const pxErr = Math.hypot(pr[0] - o.u, pr[1] - o.v) * norm[o.k].H;
+      if (pxErr <= tolPx) errs.push(pxErr);
+    }
+    if (errs.length >= 2) {
+      rawRecs.push({
+        index: idx,
+        xyz: [Math.round(p[0] * 1e5) / 1e5, Math.round(p[1] * 1e5) / 1e5, Math.round(p[2] * 1e5) / 1e5],
+        views: errs.length,
+        error_px: Math.round(quantile(errs, 0.5) * 100) / 100
+      });
+    }
+  }
+  rawRecs.sort((a, b) => a.index - b.index);
+  if (rawRecs.length < 12) throw new Error('Связалось меньше 12 LED (' + rawRecs.length + '). Добавьте ракурс.');
+
+  // 6. Spatial radial outlier rejection.
+  const spatial = rawRecs.filter(r => {
+    const lat = Math.hypot(r.xyz[0], r.xyz[2]), y = r.xyz[1];
+    if (y < -0.08 || y > 1.08) return false;
+    const band = rawRecs.filter(o => Math.abs(o.xyz[1] - y) < 0.14).map(o => Math.hypot(o.xyz[0], o.xyz[2]));
+    if (band.length >= 12) {
+      const q25 = quantile(band, 0.25), q75 = quantile(band, 0.75);
+      if (lat > q75 + Math.max(0.045, 1.5 * (q75 - q25))) return false;
+    }
+    return true;
+  });
+
+  // 7. Wire-length DP filter (longest physically valid chain along LED indices).
+  const n = spatial.length;
+  const scores = new Int32Array(n).fill(1);
+  const totals = spatial.map(r => r.views - r.error_px / 10);
+  const prev = new Int32Array(n).fill(-1);
+  for (let end = 0; end < n; end++) {
+    const p2 = spatial[end].xyz, idx2 = spatial[end].index;
+    let bestJ = -1;
+    for (let j = 0; j < end; j++) {
+      const p1 = spatial[j].xyz;
+      const distCm = Math.hypot(p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]) * treeHeightCm;
+      if (distCm <= maxSpacingCm * (idx2 - spatial[j].index)) {
+        if (bestJ < 0 || scores[j] > scores[bestJ] || (scores[j] === scores[bestJ] && totals[j] > totals[bestJ])) bestJ = j;
+      }
+    }
+    if (bestJ >= 0) {
+      scores[end] += scores[bestJ];
+      totals[end] += totals[bestJ];
+      prev[end] = bestJ;
+    }
+  }
+  let cur = 0;
+  for (let i = 1; i < n; i++) if (scores[i] > scores[cur] || (scores[i] === scores[cur] && totals[i] > totals[cur])) cur = i;
+  const chain = [];
+  for (; cur >= 0; cur = prev[cur]) chain.push(spatial[cur]);
+  chain.reverse();
+  if (chain.length < 12) throw new Error('После проверки геометрии осталось меньше 12 LED.');
+
+  const medErr = Math.round(quantile(chain.map(r => r.error_px), 0.5) * 100) / 100;
+
+  // 8. Optional linear interpolation of missing LEDs between measured points.
+  let finalPts = chain;
+  if (doInterp && chain.length >= 2) {
+    finalPts = [];
+    for (let i = 0; i < chain.length - 1; i++) {
+      const a = chain[i], b = chain[i + 1];
+      finalPts.push(a);
+      const gap = b.index - a.index;
+      for (let s = 1; s < gap; s++) {
+        const t = s / gap;
+        finalPts.push({
+          index: a.index + s,
+          xyz: [
+            Math.round((a.xyz[0] + (b.xyz[0] - a.xyz[0]) * t) * 1e5) / 1e5,
+            Math.round((a.xyz[1] + (b.xyz[1] - a.xyz[1]) * t) * 1e5) / 1e5,
+            Math.round((a.xyz[2] + (b.xyz[2] - a.xyz[2]) * t) * 1e5) / 1e5
+          ],
+          views: 0,
+          interpolated: true
+        });
+      }
+    }
+    finalPts.push(chain[chain.length - 1]);
+  }
+
+  return {
+    version: 1,
+    units: 'tree_height',
+    count,
+    tree_height_cm: treeHeightCm,
+    views_count: activeList.length,
+    median_error_px: medErr,
+    points: finalPts
+  };
+}
+
+function quantCoord(v) {
+  const s = Math.max(-32700, Math.min(32700, v * COORD_SCALE));
+  return Math.round(s);
+}
+
+function encodeTR3D(map) {
+  if (!map || !Number.isInteger(map.count) || map.count < 1 || !Array.isArray(map.points)) {
+    throw new Error('Некорректный формат map.json');
+  }
+  const n = map.count;
+  const buf = new ArrayBuffer(20 + n * 8);
+  const dv = new DataView(buf);
+  let mapped = 0, interp = 0;
+  for (const pt of map.points) {
+    if (!pt || !Number.isInteger(pt.index) || pt.index < 0 || pt.index >= n || !Array.isArray(pt.xyz) || pt.xyz.length !== 3) continue;
+    const off = 20 + pt.index * 8;
+    const isInt = !!pt.interpolated;
+    dv.setInt16(off, quantCoord(pt.xyz[0]), true);
+    dv.setInt16(off + 2, quantCoord(pt.xyz[1]), true);
+    dv.setInt16(off + 4, quantCoord(pt.xyz[2]), true);
+    dv.setUint8(off + 6, isInt ? 3 : 1);
+    dv.setUint8(off + 7, isInt ? 0 : Math.min(255, pt.views || 2));
+    if (isInt) interp++; else mapped++;
+  }
+  dv.setUint32(0, TR3D_MAGIC, true);
+  dv.setUint16(4, 1, true);
+  dv.setUint16(6, n, true);
+  dv.setUint16(8, mapped, true);
+  dv.setUint16(10, interp, true);
+  dv.setUint16(12, Math.min(65535, Math.round(map.tree_height_cm || 180)), true);
+  dv.setUint16(14, Math.min(65535, Math.round((map.median_error_px || 0) * 100)), true);
+  dv.setUint8(16, Math.min(255, map.views_count || (Array.isArray(map.views) ? map.views.length : 0)));
+  return new Uint8Array(buf);
+}
+
+// WebAudio 3D Music Engine (8 modes ported directly from Archive.zip/web/music).
+const M_CUTS = [35, 105, 240, 620, 1600, 4000, 9000];
+const M_PAL = [[255,35,80],[255,133,16],[230,225,28],[12,229,131],[29,162,255],[164,52,255]];
+const M_STR = [[255,0,0],[255,140,0],[255,230,0],[0,255,0],[0,60,255],[170,0,255]];
+const M_WAV = [{b:'low',c:[255,36,68],h:.30,p:0},{b:'mid',c:[26,244,134],h:.47,p:.70},{b:'high',c:[67,117,255],h:.64,p:1.40}];
+
+class MusicLevels {
+  constructor(sr, fft) {
+    this.ranges = M_CUTS.slice(0, -1).map((lo, i) => [Math.max(1, Math.ceil(lo * fft / sr)), Math.min(fft / 2, Math.ceil(M_CUTS[i + 1] * fft / sr))]);
+    this.levels = new Float32Array(6);
+    this.bassAvg = 0; this.lastBass = 0; this.lastBeat = -1e9; this.beatStr = 0; this.turns = 0; this.boost = 0; this.prevT = undefined;
+  }
+  update(spec, t, sens) {
+    const dt = this.prevT === undefined ? 0.04 : Math.min(0.25, Math.max(0.001, t - this.prevT));
+    this.prevT = t;
+    const rem = Math.exp(-dt / 0.24);
+    this.turns = (this.turns + dt / 6 + this.boost * 0.24 * (1 - rem)) % 1;
+    this.boost *= rem;
+    let bass = 0;
+    for (let i = 0; i < this.ranges.length; i++) {
+      const [s, e] = this.ranges[i];
+      let pow = 0, mx = 0;
+      for (let b = s; b < e; b++) { const v = Number.isFinite(spec[b]) ? Math.pow(10, spec[b] / 10) : 0; pow += v; if (v > mx) mx = v; }
+      const db = 10 * Math.log10(Math.max(1e-12, 0.75 * pow / Math.max(1, e - s) + 0.25 * mx));
+      const lv = clamp01((db + 72) * sens / 47);
+      this.levels[i] += (lv - this.levels[i]) * (1 - Math.exp(-dt / (lv > this.levels[i] ? 0.045 : 0.20)));
+      if (i < 2 && lv > bass) bass = lv;
+    }
+    if (bass > 0.18 && bass > this.bassAvg + 0.075 && bass > this.lastBass + 0.025 && t - this.lastBeat > 0.18) {
+      this.lastBeat = t; this.beatStr = bass; this.boost = Math.max(this.boost, 0.38 + 0.72 * bass);
+    }
+    this.lastBass = bass;
+    this.bassAvg += (bass - this.bassAvg) * (1 - Math.exp(-dt / 0.42));
+    return {
+      bands: this.levels, low: Math.max(this.levels[0], this.levels[1]),
+      mid: Math.max(this.levels[2], this.levels[3]), high: Math.max(this.levels[4], this.levels[5]),
+      beatAge: t - this.lastBeat, beatStrength: this.beatStr, stripeTurns: this.turns
+    };
+  }
+}
+
+function renderMusic(mode, pts, audio, t, bri, frame) {
+  const TAU = 6.2831853;
+  if (mode === 'blue-flares') {
+    const env = a => (a < 0 || a >= 0.76) ? 0 : (0.72 + 0.28 * clamp01(a / 0.045)) * clamp01((0.76 - a) / 0.24);
+    const fl = (h, hd) => { const d = h - hd, r = d / (d >= 0 ? 0.075 : 0.16); return Math.exp(-r * r); };
+    const lobe = a => { const s = 0.5 + 0.5 * Math.cos(a); return 0.14 + 0.86 * s * s * s * s; };
+    const age = audio.beatAge, st = clamp01(0.17 + 0.83 * audio.beatStrength);
+    const ld = env(age) * st, tr = env(age - 0.11) * st * 0.68, act = ld > 0 || tr > 0;
+    const bt = act ? t - age : 0, brg = 2.3 * bt + 0.7 * Math.sin(2 * bt);
+    const hd = 0.055 + 1.7 * age, thd = hd - 1.7 * 0.11;
+    for (const p of pts) {
+      const f = act ? ld * fl(p.y, hd) * lobe(p.angle - brg - 0.95 * p.y) : 0;
+      const b = act ? tr * fl(p.y, thd) * lobe(p.angle - brg + 2.45 + 0.60 * p.y) : 0;
+      const o = p.index * 3;
+      frame[o] = Math.round(Math.min(255, 5 + f * 128 + b * 71) * bri);
+      frame[o + 1] = Math.round(Math.min(255, 10 + f * 211 + b * 93) * bri);
+      frame[o + 2] = Math.round(Math.min(255, 29 + f * 226 + b * 182) * bri);
+    }
+    return frame;
+  }
+  if (mode === 'red-rain') {
+    const st = clamp01(audio.beatStrength), show = st > 0 && audio.beatAge >= 0 && audio.beatAge < 0.65;
+    const sp = (show ? Math.round((t - audio.beatAge) * 24) : 0) * 0.61803398875, fs = 3.15 + 1.25 * st;
+    const w = Math.round(255 * bri), tl = 0.23 + 0.10 * st;
+    for (const p of pts) {
+      let red = 0;
+      if (show) {
+        const turn = p.angle / TAU;
+        for (let ln = 0; ln < 5; ln++) {
+          const hd = 1.035 - (fs + 0.13 * ln) * (audio.beatAge - ln * 0.022), d = p.y - hd;
+          if (d < -0.065 || d > tl) continue;
+          const tail = d < 0 ? clamp01(1 + d / 0.065) : 1 - clamp01((d - 0.035) / (tl - 0.035));
+          const dl = turn - sp - ln / 5, ar = Math.abs(dl - Math.round(dl));
+          const wd = 1 - clamp01((ar - (0.027 - 0.014 * clamp01(d / tl))) / 0.042);
+          if (tail * wd > red) red = tail * wd;
+        }
+      }
+      const pale = Math.round(w * (1 - red)), o = p.index * 3;
+      frame[o] = w; frame[o + 1] = pale; frame[o + 2] = pale;
+    }
+    return frame;
+  }
+  if (mode === 'music-fire') {
+    const l = clamp01(audio.low), m = clamp01(audio.mid), h = clamp01(audio.high);
+    const vol = 0.65 * Math.max(l, m, h) + 0.35 * (l + m + h) / 3;
+    const bt = clamp01(audio.beatStrength) * Math.exp(-Math.max(0, audio.beatAge) / 0.29);
+    const ht = 0.12 + 0.97 * Math.pow(vol, 0.78), fuel = clamp01(0.035 + 1.05 * Math.sqrt(vol));
+    const ph = TAU * (0.85 * t + audio.stripeTurns);
+    for (const p of pts) {
+      const y = clamp01(p.y), tg = 0.55 + 0.25 * Math.sin(3 * p.angle - 5 * y + ph) + 0.20 * Math.sin(7 * p.angle + 8 * y - 2 * ph);
+      const ed = clamp01(0.5 + (ht * (0.80 + 0.28 * tg) - y) / 0.16);
+      const bd = 0.5 + 0.5 * Math.sin(12 * y + 2 * p.angle - ph);
+      const dt = 0.5 + 0.5 * Math.sin(23 * y + 5 * p.angle - 2 * ph + 0.8);
+      const heat = fuel * ed * (0.43 + 0.39 * bd + 0.18 * dt);
+      const gd = clamp01(l * (0.68 + 0.25 * bd) + 0.27 * bt + 0.08 * (1 - y)), o = p.index * 3;
+      frame[o] = Math.round((231 + 24 * gd) * bri * heat);
+      frame[o + 1] = Math.round((13 + 216 * gd) * bri * heat);
+      frame[o + 2] = Math.round(12 * gd * bri * heat);
+    }
+    return frame;
+  }
+  if (mode === 'beat-stripes') {
+    const acc = 0.78 + 0.22 * audio.beatStrength * Math.exp(-audio.beatAge / 0.16);
+    for (const p of pts) {
+      const pos = (p.angle / TAU - audio.stripeTurns) * 6 - 0.5, lf = Math.floor(pos);
+      const fr = clamp01((pos - lf - 0.31) / 0.38), bl = fr * fr * (3 - 2 * fr);
+      const st = ((lf % 6) + 6) % 6, a = M_STR[st], b = M_STR[(st + 1) % 6], o = p.index * 3;
+      for (let c = 0; c < 3; c++) frame[o + c] = Math.round((a[c] + (b[c] - a[c]) * bl) * bri * acc);
+    }
+    return frame;
+  }
+  if (mode === 'vu') {
+    for (const p of pts) {
+      const ph = 3 * p.angle - 1.2 * t;
+      let r = 15, g = 10, b = 30;
+      for (const w of M_WAV) {
+        const lv = audio[w.b], sw = Math.sin(ph + w.p);
+        const cr = w.h + lv * 0.18 + (0.11 + 0.10 * lv) * sw;
+        const lt = Math.exp(-((p.y - cr) * (p.y - cr)) / 0.012) * Math.sqrt(lv);
+        r += (255 - r) * (w.c[0] / 255) * lt; g += (255 - g) * (w.c[1] / 255) * lt; b += (255 - b) * (w.c[2] / 255) * lt;
+      }
+      const o = p.index * 3;
+      frame[o] = Math.round(r * bri); frame[o + 1] = Math.round(g * bri); frame[o + 2] = Math.round(b * bri);
+    }
+    return frame;
+  }
+  const rH = 0.08 + 1.4 * audio.beatAge, rS = audio.beatStrength * clamp01(1 - audio.beatAge / 0.8);
+  for (const p of pts) {
+    let col, inten;
+    if (mode === 'spectrum') {
+      const ht = 0.08 + 0.91 * audio.bands[p.sector];
+      inten = clamp01((ht - p.y) / 0.12 + 0.24) * Math.sqrt(audio.bands[p.sector]);
+      col = M_PAL[p.sector];
+    } else if (mode === 'sparks') {
+      const s = Math.sin(p.index * 127.1 + Math.floor(t * 10) * 311.7) * 43758.5453;
+      const sp = (s - Math.floor(s)) < 0.45 * audio.high ? audio.high : 0;
+      inten = Math.max(sp, 0.22 * audio.low, 0.15 * audio.mid);
+      col = sp ? [255, 226, 172] : [139, 34, 255];
+    } else {
+      const rg = rS * Math.exp(-Math.pow((p.y - rH) / 0.093, 2));
+      const bs = (0.25 * audio.low + 0.32 * audio.mid) * (0.78 + 0.22 * Math.cos(p.angle - t));
+      inten = Math.max(bs, rg);
+      const wm = clamp01(rg * 1.4);
+      col = [20 + 235 * wm, 145 + 50 * wm, 255 - 190 * wm];
+    }
+    const o = p.index * 3, k = clamp01(bri * inten);
+    frame[o] = Math.round(col[0] * k); frame[o + 1] = Math.round(col[1] * k); frame[o + 2] = Math.round(col[2] * k);
+  }
+  return frame;
+}
+
+// Optical sync detector for Zero-HTTPS video scanning: locates start & end blue flashes in timeline.
+function findBlueSyncPair(samples, expectedSpanSec) {
+  if (!Array.isArray(samples) || samples.length < 8 || !(expectedSpanSec > 0.5)) return null;
+  const blues = samples.map(s => s.blue);
+  const base = quantile(blues, 0.25);
+  let hi = base;
+  for (let i = 0; i < blues.length; i++) if (blues[i] > hi) hi = blues[i];
+  if (hi - base < 6) return null;
+  const thr = base + 0.40 * (hi - base);
+  const rawPulses = [];
+  let cur = null;
+  for (let i = 0; i < samples.length; i++) {
+    const s = samples[i];
+    if (s.blue >= thr) {
+      if (!cur) cur = {t0: s.t, t1: s.t, wSum: 0, twSum: 0, peak: 0};
+      const w = Math.max(0.01, s.blue - base);
+      cur.t1 = s.t; cur.wSum += w; cur.twSum += s.t * w;
+      if (s.blue > cur.peak) cur.peak = s.blue;
+    } else if (cur) {
+      rawPulses.push(cur); cur = null;
+    }
+  }
+  if (cur) rawPulses.push(cur);
+  // Merge pulses split by a brief 1-frame dip (< 0.14s)
+  const pulses = [];
+  for (const p of rawPulses) {
+    const last = pulses[pulses.length - 1];
+    if (last && p.t0 - last.t1 < 0.14) {
+      last.t1 = p.t1; last.wSum += p.wSum; last.twSum += p.twSum;
+      if (p.peak > last.peak) last.peak = p.peak;
+    } else {
+      pulses.push({...p});
+    }
+  }
+  const clean = pulses
+    .filter(p => (p.t1 - p.t0) <= 1.25)
+    .map(p => ({t: p.twSum / p.wSum, peak: p.peak - base}));
+  let best = null, bestSc = -1;
+  const lo = expectedSpanSec * 0.78, hiSpan = expectedSpanSec * 1.25;
+  for (let i = 0; i < clean.length; i++) {
+    for (let j = i + 1; j < clean.length; j++) {
+      const dt = clean[j].t - clean[i].t;
+      if (dt < lo || dt > hiSpan) continue;
+      const errFrac = Math.abs(dt - expectedSpanSec) / expectedSpanSec;
+      const sc = (clean[i].peak + clean[j].peak) / (1 + 8 * errFrac);
+      if (sc > bestSc) {
+        bestSc = sc;
+        best = {tStart: clean[i].t, tEnd: clean[j].t, span: dt};
+      }
+    }
+  }
+  return best;
+}
+</script>
+
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const FX_LIST = [
+    ['3D Spiral','3D Спираль'],['3D Wave','3D Волна'],['3D Snowfall','3D Снегопад'],['3D Aurora','3D Сияние'],
+    ['3D Color Stripes','3D Полосы'],['3D Blue-Green','3D Сине-зелёный'],['3D Candy Stripe','3D Карамель'],
+    ['3D Light Scissors','3D Ножницы'],['3D Floating Eclipse','3D Затмение'],['3D Breathing Crystal','3D Кристалл'],
+    ['3D Color Clouds','3D Облака'],['3D Hourglass','3D Песочные часы'],['3D Moon & Comet','3D Луна и комета'],
+    ['3D Frost Branches','3D Мороз'],['3D Fireflies','3D Светлячки'],['3D Year 2027','3D 2027'],
+    ['3D Marquee','3D Бегущая строка'],['3D Fireworks','3D Фейерверк'],['3D Resonance','3D Резонанс'],
+    ['3D Map Test','3D Тест карты']
+  ];
+  const I18N_EN = {
+    back:'WLED',tMap:'3D Map',tScan:'Scanner',tMusic:'Music',tInfo:'Info / OTA',pwr:'Power',ctrl:'WLED Host:',
+    connect:'Connect',spin:'Auto-spin',mapHint:'Drag to rotate · tap a dot to flash that physical LED on the tree',
+    fxTitle:'Built-in 3D Effects',bri:'Brightness',spd:'Speed',int:'Intensity',mapFileTitle:'3D Map File',
+    impMap:'Upload map.json',expMap:'Download map.json',delMap:'Reset Map',
+    pinMsg:'Settings locked by PIN:',pinUnlock:'Unlock',lockPin:'Lock PIN',btnSec:'PIN / Security',
+    vidTitle:'1. Video Scanner (works over HTTP without HTTPS)',
+    vidHelp:'1) Start optical cycle on tree · 2) Record 10–12s steady video (2 blue flashes) · 3) Tap top & base and press Decode View. Repeat from 2–6 sides.',
+    seqStart:'1. Start Tree Cycle',seqStop:'Stop Cycle',pickVid:'2. Record / Pick Video',slotMs:'Slot (ms):',
+    decVid:'3. Decode View from Video',
+    openHttps:'Open HTTPS Studio',camTitle:'Optional: Live Camera (HTTPS / localhost)',camStart:'Start Live Camera',camFlip:'Switch Camera',
+    testGreen:'Green Test',resetMarks:'Reset Marks',mode:'Mode:',modeBin:'Binary Masks (fast)',
+    modeOne:'Single LED (exact)',scanBri:'Level:',scanDelay:'Delay (ms):',scanStart:'Capture View',stop:'Stop',
+    scanIdle:'Press 1. Start Tree Cycle, then record a short video with your phone camera (works over plain HTTP).',
+    buildTitle:'2. Build 3D Map in Browser',treeH:'Tree height (cm):',maxSp:'Max LED step (cm):',
+    interp:'Interpolate gaps',buildSave:'Build 3D Map & Save to WLED',expViews:'Export Views JSON',
+    impViews:'Import Views JSON',clrViews:'Clear Views',musTitle:'Live 3D Music Stream',src:'Source:',
+    srcMic:'Microphone',srcFile:'Audio File (works on HTTP)',fx:'Effect:',mRings:'Rings',mSpec:'Spectrum',
+    mSparks:'Sparks',mVu:'Wave EQ',mBeat:'Beat Stripes',mBlue:'Blue Flares',mRed:'Red Rain',mFire:'Music Fire',
+    pickAudio:'Select Audio File (MP3/WAV/OGG)',sens:'Sensitivity',low:'Bass',mid:'Mid',high:'High',
+    musStart:'Start Stream',musIdle:'Press Start Stream to send 3D music frames over WebSocket.',
+    infoTitle:'Controller & Auto-Update',btnOta:'Auto-Update OTA',btnLeds:'LED Settings',
+    btnWifi:'Wi-Fi Settings',btnHome:'WLED Main UI',langLbl:'Language:',refresh:'Refresh'
+  };
+
+  let isRu = (() => {
+    try {
+      const saved = localStorage.getItem('wled.ui.language');
+      if (saved === 'en') return false;
+      if (saved === 'ru') return true;
+    } catch (_) {}
+    return (navigator.language || 'ru').toLowerCase().startsWith('ru');
+  })();
+  const L = (ru, en) => isRu ? ru : en;
+
+  function applyLang() {
+    document.documentElement.lang = isRu ? 'ru' : 'en';
+    document.querySelectorAll('[data-i]').forEach(el => {
+      const k = el.getAttribute('data-i');
+      if (!el.dataset.ru) el.dataset.ru = el.textContent;
+      el.textContent = isRu ? el.dataset.ru : (I18N_EN[k] || el.dataset.ru);
+    });
+    renderFxButtons();
+  }
+
+  let toastT;
+  function toast(msg, err = false) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.className = err ? 'show err' : 'show';
+    clearTimeout(toastT);
+    toastT = setTimeout(() => { t.className = ''; }, err ? 4500 : 2800);
+  }
+
+  // Host resolution (works natively on ESP /tree AND remotely on HTTPS GitHub Pages ?host=IP)
+  const qHost = new URLSearchParams(location.search).get('host');
+  const isRemote = !!qHost || location.hostname.endsWith('github.io') || location.protocol === 'file:';
+  let apiBase = '';
+  function setHost(raw) {
+    const h = (raw || '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+    apiBase = h ? ('http://' + h) : '';
+    try { if (h) localStorage.setItem('tree3d.host', h); } catch (_) {}
+    $('hostInp').value = h;
+    const prefix = apiBase || '';
+    $('lOta').href = prefix + '/update';
+    $('lLeds').href = prefix + '/settings/leds';
+    $('lSec').href = prefix + '/settings/sec';
+    $('lWifi').href = prefix + '/settings/wifi';
+    $('lHome').href = prefix + '/';
+  }
+  if (isRemote) {
+    $('hostbar').classList.remove('hide');
+    let saved = '';
+    try { saved = localStorage.getItem('tree3d.host') || ''; } catch (_) {}
+    setHost(qHost || saved);
+  }
+  $('bBack').onclick = () => { location.href = (apiBase || '') + '/'; };
+  $('bConn').onclick = () => { setHost($('hostInp').value); refreshAll(true); };
+  $('hostInp').onkeydown = e => { if (e.key === 'Enter') { setHost($('hostInp').value); refreshAll(true); } };
+
+  // Tab navigation
+  function showTab(name) {
+    document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('act', b.dataset.tab === name));
+    ['map','scan','music','info'].forEach(t => $('tab-' + t).classList.toggle('hide', t !== name));
+    if (name === 'map') resize3D();
+  }
+  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+  // API helpers
+  async function apiJson(path, body) {
+    const opts = body === undefined ? {cache: 'no-store'} : {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+    };
+    const r = await fetch(apiBase + path, opts);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }
+  async function scanOp(params) {
+    const qs = new URLSearchParams(params).toString();
+    const r = await fetch(apiBase + '/api/tree3d/scan?' + qs, {method: 'POST'});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+    return j;
+  }
+
+  // Device & map state
+  let wledInfo = null, wledState = null, treeInfo = null, treeMap = null;
+  let treeModeFirst = 220, activeFx = -1, selectedLed = -1;
+  let liveRgb = null; // Uint8Array when music mode is streaming
+
+  function renderFxButtons() {
+    const g = $('fxGrid');
+    g.innerHTML = '';
+    FX_LIST.forEach((pair, idx) => {
+      const fxId = treeModeFirst + idx;
+      const b = document.createElement('button');
+      b.className = 'btn' + (activeFx === fxId ? ' act' : '');
+      b.textContent = isRu ? pair[1] : pair[0];
+      b.onclick = async () => {
+        try {
+          activeFx = fxId;
+          renderFxButtons();
+          await apiJson('/json/state', {on: true, seg: [{fx: fxId}]});
+          $('bPwr').classList.add('on');
+        } catch (e) { toast(e.message, true); }
+      };
+      g.appendChild(b);
+    });
+  }
+
+  $('bPwr').onclick = async () => {
+    try {
+      const next = !(wledState && wledState.on);
+      wledState = await apiJson('/json/state', {on: next});
+      $('bPwr').classList.toggle('on', !!wledState.on);
+    } catch (e) { toast(e.message, true); }
+  };
+
+  function bindSlider(id, valId, fn) {
+    const el = $(id);
+    el.oninput = () => { $(valId).textContent = el.value; };
+    el.onchange = () => fn(parseInt(el.value, 10));
+  }
+  bindSlider('sBri', 'vBri', v => apiJson('/json/state', {bri: v}).catch(e => toast(e.message, true)));
+  bindSlider('sSpd', 'vSpd', v => apiJson('/json/state', {seg: [{sx: v}]}).catch(e => toast(e.message, true)));
+  bindSlider('sInt', 'vInt', v => apiJson('/json/state', {seg: [{ix: v}]}).catch(e => toast(e.message, true)));
+
+  function updateInfoTable() {
+    const rows = [
+      [L('Прошивка','Firmware'), wledInfo ? (wledInfo.brand + ' ' + wledInfo.product + ' ' + wledInfo.ver) : '—'],
+      [L('Плата / вариант','Board / variant'), wledInfo ? ((wledInfo.release || 'Custom') + (wledInfo.release_suffix || '')) : '—'],
+      [L('Светодиодов (макс.)','LEDs (max)'), treeInfo ? (treeInfo.stripCount + ' (' + treeInfo.maxLeds + ')') : '—'],
+      [L('3D-карта','3D Map'), treeInfo ? (treeInfo.hasMap ? (treeInfo.mapped + ' ' + L('изм.','meas.') + ' / ' + treeInfo.interpolated + ' ' + L('расч.','interp.')) : L('Конус по умолчанию','Default cone')) : '—'],
+      [L('Свободно RAM','Free heap'), wledInfo && wledInfo.freeheap ? (Math.round(wledInfo.freeheap / 1024) + ' KB') : '—'],
+      ['Wi-Fi RSSI', wledInfo && wledInfo.wifi ? (wledInfo.wifi.rssi + ' dBm (' + wledInfo.wifi.signal + '%)') : '—'],
+      ['IP', wledInfo && wledInfo.ip ? wledInfo.ip : (location.host || '—')]
+    ];
+    const tbl = $('infoTbl');
+    tbl.textContent = '';
+    for (const [k, v] of rows) {
+      const tr = document.createElement('tr');
+      const td1 = document.createElement('td'), td2 = document.createElement('td');
+      td1.textContent = k; td2.textContent = String(v);
+      tr.append(td1, td2);
+      tbl.appendChild(tr);
+    }
+  }
+
+  async function refreshAll(showToast = false) {
+    if (isRemote && !apiBase) return;
+    try {
+      const [st, inf, ti, mp] = await Promise.all([
+        apiJson('/json/state'), apiJson('/json/info'), apiJson('/api/tree3d/info'), apiJson('/api/tree3d/map')
+      ]);
+      wledState = st; wledInfo = inf; treeInfo = ti; treeMap = mp;
+      treeModeFirst = ti.treeModeFirst || 220;
+      $('connDot').className = 'dot ok';
+      $('bPwr').classList.toggle('on', !!st.on);
+      if (st.bri !== undefined) { $('sBri').value = st.bri; $('vBri').textContent = st.bri; }
+      const seg = st.seg && st.seg[0];
+      if (seg) {
+        activeFx = seg.fx;
+        $('sSpd').value = seg.sx; $('vSpd').textContent = seg.sx;
+        $('sInt').value = seg.ix; $('vInt').textContent = seg.ix;
+      }
+      renderFxButtons();
+      $('mapBadge').textContent = ti.hasMap
+        ? (L('Калибровка: ','Calibrated: ') + ti.mapped + '+' + ti.interpolated + ' LED · ' + ti.medianErrorPx + ' px')
+        : (L('Конус по умолчанию: ','Default cone: ') + ti.stripCount + ' LED');
+      $('mapMeta').textContent = ti.hasMap
+        ? (L('Ракурсов: ','Views: ') + ti.views + ' · ' + L('Высота: ','Height: ') + ti.treeHeightCm + ' см · ' + L('Ошибка: ','Error: ') + ti.medianErrorPx + ' px')
+        : L('Карта ещё не откалибрована. Перейдите во вкладку «Сканер» или загрузите map.json.','No custom map yet. Open Scanner tab or upload map.json.');
+      $('pinbar').classList.toggle('hide', !ti.pinRequired);
+      $('bLockPin').classList.toggle('hide', !(ti.pinSet && !ti.pinRequired));
+      updateInfoTable();
+      if (showToast) toast(L('Подключено к ','Connected to ') + (inf.name || 'WLED'));
+    } catch (e) {
+      $('connDot').className = 'dot err';
+      if (showToast) toast(L('Нет связи с контроллером: ','Connection failed: ') + e.message, true);
+    }
+  }
+
+  // Upload / Download / Reset map.json
+  $('fMap').onchange = async e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const map = JSON.parse(await file.text());
+      await uploadMapToEsp(map);
+    } catch (err) { toast(err.message, true); }
+  };
+  async function uploadMapToEsp(map) {
+    const bin = encodeTR3D(map);
+    const r = await fetch(apiBase + '/api/tree3d/map', {
+      method: 'POST', headers: {'Content-Type': 'application/octet-stream'}, body: bin
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+    toast(L('3D-карта сохранена в WLED (','3D map saved to WLED (') + j.mapped + ' + ' + j.interpolated + ' LED)');
+    await refreshAll(false);
+  }
+  $('bExpMap').onclick = () => {
+    if (!treeMap) return;
+    const blob = new Blob([JSON.stringify(treeMap, null, 2)], {type: 'application/json'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'tree3d-map.json'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+  $('bDelMap').onclick = async () => {
+    if (!confirm(L('Удалить 3D-карту с контроллера и вернуться к конусу по умолчанию?','Delete saved 3D map and revert to default cone?'))) return;
+    try {
+      const r = await fetch(apiBase + '/api/tree3d/map', {method: 'DELETE'});
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      toast(L('Карта сброшена','Map reset'));
+      await refreshAll(false);
+    } catch (e) { toast(e.message, true); }
+  };
+
+  // Interactive 3D Viewer Canvas
+  const c3 = $('view3d'), g3 = c3.getContext('2d');
+  let yaw = 0.4, pitch = 0.22, zoom = 1.0, autoSpin = true, drag = null, projected = [];
+  function resize3D() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = c3.clientWidth || 320, h = c3.clientHeight || 340;
+    c3.width = Math.round(w * dpr); c3.height = Math.round(h * dpr);
+    g3.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize3D);
+  $('bSpin').classList.add('act');
+  $('bSpin').onclick = () => { autoSpin = !autoSpin; $('bSpin').classList.toggle('act', autoSpin); };
+  $('bZin').onclick = () => { zoom = Math.min(2.4, zoom * 1.18); };
+  $('bZout').onclick = () => { zoom = Math.max(0.55, zoom / 1.18); };
+
+  c3.onpointerdown = e => { c3.setPointerCapture(e.pointerId); drag = {x: e.clientX, y: e.clientY, moved: false}; };
+  c3.onpointermove = e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.hypot(dx, dy) > 4) drag.moved = true;
+    yaw += dx * 0.009;
+    pitch = Math.max(-1.1, Math.min(1.1, pitch + dy * 0.008));
+    drag.x = e.clientX; drag.y = e.clientY;
+    autoSpin = false; $('bSpin').classList.remove('act');
+  };
+  c3.onpointerup = async e => {
+    if (drag && !drag.moved && projected.length) {
+      const rect = c3.getBoundingClientRect(), mx = e.clientX - rect.left, my = e.clientY - rect.top;
+      let best = null, bd = 18;
+      for (const p of projected) {
+        const d = Math.hypot(p.sx - mx, p.sy - my);
+        if (d < bd) { bd = d; best = p; }
+      }
+      if (best) {
+        selectedLed = best.idx;
+        toast('LED #' + best.idx);
+        try {
+          await scanOp({op: 'single', i: best.idx, r: 0, g: 255, b: 80});
+          setTimeout(() => { if (selectedLed === best.idx) scanOp({op: 'release'}).catch(() => {}); }, 2500);
+        } catch (_) {}
+      }
+    }
+    drag = null;
+  };
+  c3.addEventListener('wheel', e => {
+    e.preventDefault();
+    zoom = Math.max(0.55, Math.min(2.4, zoom * (e.deltaY > 0 ? 0.92 : 1.08)));
+  }, {passive: false});
+
+  function hslRgb(h, s, l) {
+    const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h * 6) % 2 - 1)), m = l - c / 2;
+    const f = Math.floor(h * 6) % 6;
+    const a = [[c,x,0],[x,c,0],[0,c,x],[0,x,c],[x,0,c],[c,0,x]][f < 0 ? f + 6 : f];
+    return [Math.round((a[0] + m) * 255), Math.round((a[1] + m) * 255), Math.round((a[2] + m) * 255)];
+  }
+
+  function draw3D() {
+    requestAnimationFrame(draw3D);
+    if ($('tab-map').classList.contains('hide')) return;
+    const w = c3.clientWidth, h = c3.clientHeight;
+    if (!w || !h) return;
+    if (autoSpin) yaw += 0.008;
+    g3.clearRect(0, 0, w, h);
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const sc = Math.min(w, h) * 0.72 * zoom, ox = w * 0.5, oy = h * 0.86;
+    const proj = (x, y, z) => {
+      const rx = x * cy - z * sy, rz = x * sy + z * cy;
+      const ry = (y - 0.45) * cp - rz * sp, rzz = (y - 0.45) * sp + rz * cp;
+      const d = 2.6 / (2.6 - rzz);
+      return {sx: ox + rx * sc * d, sy: oy - (ry + 0.45) * sc * d, depth: rzz, d};
+    };
+    // Subtle base ring + vertical axis
+    g3.strokeStyle = 'rgba(255,255,255,0.08)'; g3.lineWidth = 1; g3.beginPath();
+    for (let i = 0; i <= 32; i++) {
+      const a = i / 32 * 6.2831853, p = proj(0.36 * Math.cos(a), 0, 0.36 * Math.sin(a));
+      if (i === 0) g3.moveTo(p.sx, p.sy); else g3.lineTo(p.sx, p.sy);
+    }
+    g3.stroke();
+    const pts = (treeMap && treeMap.points) ? treeMap.points : [];
+    const list = [];
+    const nowS = performance.now() * 0.001;
+    for (let i = 0; i < pts.length; i++) {
+      const pt = pts[i], p = proj(pt.xyz[0], pt.xyz[1], pt.xyz[2]);
+      let r, g, b;
+      if (liveRgb && pt.index * 3 + 2 < liveRgb.length) {
+        r = liveRgb[pt.index * 3]; g = liveRgb[pt.index * 3 + 1]; b = liveRgb[pt.index * 3 + 2];
+      } else if (pt.index === selectedLed) {
+        r = 80; g = 255; b = 120;
+      } else {
+        const hue = ((pt.xyz[1] * 0.75 + Math.atan2(pt.xyz[0], pt.xyz[2]) / 6.283 + nowS * 0.08) % 1 + 1) % 1;
+        [r, g, b] = hslRgb(hue, pt.interpolated ? 0.35 : 0.85, pt.interpolated ? 0.42 : 0.58);
+      }
+      list.push({idx: pt.index, sx: p.sx, sy: p.sy, depth: p.depth, d: p.d, r, g, b, sel: pt.index === selectedLed});
+    }
+    list.sort((a, b) => a.depth - b.depth);
+    projected = list;
+    for (const p of list) {
+      const rad = (p.sel ? 6.5 : 3.2) * p.d * Math.sqrt(zoom);
+      g3.fillStyle = 'rgb(' + p.r + ',' + p.g + ',' + p.b + ')';
+      g3.beginPath(); g3.arc(p.sx, p.sy, rad, 0, 6.2831853); g3.fill();
+    }
+  }
+
+  // PIN unlock / lock handlers
+  async function unlockPin() {
+    const pin = ($('pinInp').value || '').trim();
+    if (pin.length !== 4) { toast(L('Введите 4 цифры PIN','Enter 4-digit PIN'), true); return; }
+    try {
+      await fetch(apiBase + '/settings/sec', {
+        method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: 'PIN=' + encodeURIComponent(pin)
+      });
+      $('pinInp').value = '';
+      await refreshAll(false);
+      if (treeInfo && !treeInfo.pinRequired) toast(L('PIN принят, настройки разблокированы','PIN accepted, unlocked'));
+      else toast(L('Неверный PIN','Invalid PIN'), true);
+    } catch (e) { toast(e.message, true); }
+  }
+  $('bPinUnlock').onclick = unlockPin;
+  $('pinInp').onkeydown = e => { if (e.key === 'Enter') unlockPin(); };
+  $('bLockPin').onclick = async () => {
+    try {
+      await fetch(apiBase + '/settings/lock');
+      await refreshAll(false);
+      toast(L('Настройки заблокированы PIN','Settings locked by PIN'));
+    } catch (e) { toast(e.message, true); }
+  };
+
+  // TAB 2: VIDEO (NO-HTTPS) & LIVE CAMERA 3D SCANNER
+  const camVid = $('camVid'), camOv = $('camOv'), ovCtx = camOv.getContext('2d');
+  const samp = document.createElement('canvas'), sampCtx = samp.getContext('2d', {willReadFrequently: true});
+  const probeCv = document.createElement('canvas'), probeCtx = probeCv.getContext('2d', {willReadFrequently: true});
+  let stream = null, videoUrl = null, seqMeta = null, facing = 'environment';
+  let marks = [], dots = [], scanning = false, stopScan = false;
+  let capturedViews = [];
+
+  if (window.isSecureContext || location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+    $('liveCamSec').classList.remove('hide');
+  }
+
+  function hasMedia() { return !!stream || !!videoUrl; }
+  function updateScanBtns() {
+    $('bCamFlip').disabled = !stream || scanning;
+    $('bResetMarks').disabled = !hasMedia() || scanning;
+    $('bScan').disabled = !stream || marks.length !== 2 || scanning;
+    $('bDecVid').disabled = !videoUrl || marks.length !== 2 || scanning;
+    $('bStopScan').disabled = !scanning;
+    $('bSeqStop').disabled = !(seqMeta && seqMeta.active) && !(treeInfo && treeInfo.seqActive);
+    $('bBuild3D').disabled = scanning || capturedViews.length < 2;
+    $('bExpViews').disabled = scanning || !capturedViews.length;
+    $('bClrViews').disabled = scanning || !capturedViews.length;
+  }
+  function redrawOv() {
+    ovCtx.clearRect(0, 0, camOv.width, camOv.height);
+    ovCtx.strokeStyle = '#e6ffb1'; ovCtx.lineWidth = 3; ovCtx.beginPath();
+    marks.forEach(([x, y], i) => i ? ovCtx.lineTo(x, y) : ovCtx.moveTo(x, y));
+    ovCtx.stroke();
+    ovCtx.fillStyle = '#e6ffb1';
+    marks.forEach(([x, y]) => ovCtx.fillRect(x - 6, y - 6, 12, 12));
+    ovCtx.fillStyle = '#4f8';
+    dots.forEach(([x, y]) => ovCtx.fillRect(x - 3, y - 3, 6, 6));
+  }
+  function seekVideo(t) {
+    return new Promise((res, rej) => {
+      const clamped = Math.max(0, Math.min(Math.max(0, camVid.duration - 0.02), t));
+      if (Math.abs(camVid.currentTime - clamped) < 0.005 && camVid.readyState >= 2) { res(); return; }
+      const onSeek = () => { cleanup(); res(); };
+      const onErr = () => { cleanup(); rej(new Error('Video seek failed')); };
+      const timer = setTimeout(() => { cleanup(); res(); }, 1500);
+      const cleanup = () => { clearTimeout(timer); camVid.removeEventListener('seeked', onSeek); camVid.removeEventListener('error', onErr); };
+      camVid.addEventListener('seeked', onSeek, {once: true});
+      camVid.addEventListener('error', onErr, {once: true});
+      camVid.currentTime = clamped;
+    });
+  }
+
+  $('bSeqStart').onclick = async () => {
+    const lvl = Math.max(24, Math.min(255, parseInt($('scanLvl').value, 10) || 190));
+    const ms = Math.max(160, Math.min(500, parseInt($('seqSlotMs').value, 10) || 260));
+    try {
+      const r = await scanOp({op: 'seq', ms, lvl, loops: 10});
+      seqMeta = {...r, active: true};
+      const sec = (r.cycleMs / 1000).toFixed(1);
+      $('scanStatus').textContent = L('Цикл маяка запущен (1 цикл = ' + sec + ' сек). Нажмите «2. Снять / выбрать видео» и запишите ~' + Math.ceil(r.cycleMs / 1000 + 2) + ' сек неподвижно!',
+        'Tree optical cycle active (' + sec + 's/loop). Tap 2. Record / Pick Video and record ~' + Math.ceil(r.cycleMs / 1000 + 2) + 's steady!');
+      toast(L('Маяк запущен (' + sec + ' с/цикл)','Optical cycle started (' + sec + 's/loop)'));
+      updateScanBtns();
+    } catch (e) { toast(e.message, true); }
+  };
+  $('bSeqStop').onclick = async () => {
+    try {
+      await scanOp({op: 'release'});
+      if (seqMeta) seqMeta.active = false;
+      if (treeInfo) treeInfo.seqActive = false;
+      toast(L('Цикл остановлен','Cycle stopped'));
+      updateScanBtns();
+    } catch (e) { toast(e.message, true); }
+  };
+
+  $('fScanVid').onchange = async e => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    if (videoUrl) URL.revokeObjectURL(videoUrl);
+    videoUrl = URL.createObjectURL(f);
+    camVid.srcObject = null;
+    camVid.src = videoUrl;
+    camVid.preload = 'auto';
+    try {
+      await new Promise((res, rej) => {
+        camVid.onloadeddata = res;
+        camVid.onerror = () => rej(new Error(L('Не удалось открыть видео','Failed to load video')));
+      });
+      // Downscale working canvas to max 960px for fast, accurate decoding on mobile
+      const sc = Math.min(1, 960 / Math.max(camVid.videoWidth, camVid.videoHeight));
+      samp.width = camOv.width = Math.max(64, Math.round(camVid.videoWidth * sc));
+      samp.height = camOv.height = Math.max(64, Math.round(camVid.videoHeight * sc));
+      await seekVideo(Math.min(1.5, camVid.duration * 0.25));
+      $('stage').classList.remove('hide');
+      marks = []; dots = []; redrawOv();
+      $('scanStatus').textContent = L('Видео загружено (' + camVid.duration.toFixed(1) + ' с). Отметьте верхушку, затем основание ёлки и нажмите «3. Распознать ракурс».',
+        'Video loaded (' + camVid.duration.toFixed(1) + 's). Tap tree top then base, and press 3. Decode View.');
+    } catch (err) {
+      toast(err.message, true);
+    }
+    updateScanBtns();
+  };
+
+  $('bDecVid').onclick = async () => {
+    if (!videoUrl || marks.length !== 2) return;
+    const count = (seqMeta && seqMeta.count) || (treeInfo && treeInfo.stripCount) || 100;
+    const slotMs = (seqMeta && seqMeta.slotMs) || Math.max(160, Math.min(500, parseInt($('seqSlotMs').value, 10) || 260));
+    let bits = 1; while ((1 << bits) < count && bits < 12) bits++;
+    const totalSlots = 2 * (bits + 4) + 6;
+    const expectedSpanSec = (totalSlots - 3) * slotMs / 1000;
+    scanning = true; stopScan = false; dots = []; $('scanProg').value = 0; updateScanBtns();
+    try {
+      // 1. Fast timeline blue-sync search inside tree bounding box on 160px canvas
+      const pw = 160, ph = Math.max(90, Math.round(160 * samp.height / samp.width));
+      probeCv.width = pw; probeCv.height = ph;
+      const sx = pw / samp.width, sy = ph / samp.height;
+      const ux = marks[0][0] - marks[1][0], uy = marks[0][1] - marks[1][1], H = Math.hypot(ux, uy);
+      const minX = Math.max(0, Math.floor((Math.min(marks[0][0], marks[1][0]) - 0.55 * H) * sx));
+      const maxX = Math.min(pw - 1, Math.ceil((Math.max(marks[0][0], marks[1][0]) + 0.55 * H) * sx));
+      const minY = Math.max(0, Math.floor((Math.min(marks[0][1], marks[1][1]) - 0.12 * H) * sy));
+      const maxY = Math.min(ph - 1, Math.ceil((Math.max(marks[0][1], marks[1][1]) + 0.12 * H) * sy));
+      const dur = camVid.duration || 0;
+      const stepSec = Math.max(0.045, Math.min(0.08, slotMs / 4000));
+      const samples = [];
+      for (let t = 0; t <= dur - 0.02; t += stepSec) {
+        if (stopScan) throw new Error(L('Остановлено','Stopped'));
+        await seekVideo(t);
+        probeCtx.drawImage(camVid, 0, 0, pw, ph);
+        const px = probeCtx.getImageData(0, 0, pw, ph).data;
+        let bSum = 0, bCnt = 0;
+        for (let y = minY; y <= maxY; y++) {
+          for (let x = minX; x <= maxX; x++) {
+            const o = (y * pw + x) * 4;
+            const ex = 2 * px[o + 2] - px[o] - px[o + 1];
+            if (ex > 0) bSum += ex;
+            bCnt++;
+          }
+        }
+        samples.push({t, blue: bSum / Math.max(1, bCnt)});
+        $('scanProg').value = 0.45 * (t / Math.max(0.1, dur));
+        $('scanStatus').textContent = L('Поиск синих синхровспышек… ','Searching blue sync flashes… ') + Math.round(t / Math.max(0.1, dur) * 100) + '%';
+      }
+      const sync = findBlueSyncPair(samples, expectedSpanSec);
+      if (!sync) {
+        throw new Error(L('Не найдены 2 синие синхровспышки! Снимите ~' + Math.ceil((totalSlots * slotMs) / 1000 + 2) + ' сек при запущенном цикле.',
+          'Could not find 2 blue sync flashes! Record ~' + Math.ceil((totalSlots * slotMs) / 1000 + 2) + 's while tree cycle is running.'));
+      }
+      const slotSec = sync.span / (totalSlots - 3);
+      const grabSlot = async slotIdx => {
+        if (stopScan) throw new Error(L('Остановлено','Stopped'));
+        await seekVideo(sync.tStart + (slotIdx - 1) * slotSec);
+        sampCtx.drawImage(camVid, 0, 0, samp.width, samp.height);
+        return sampCtx.getImageData(0, 0, samp.width, samp.height).data;
+      };
+      const dark = await grabSlot(2);
+      const dec = new PatternDecoder(dark, samp.width, samp.height, count, 1);
+      const ver = new PatternDecoder(dark, samp.width, samp.height, count, 0);
+      const totalMasks = bits + 4;
+      for (let b = 0; b < bits; b++) {
+        const nrm = await grabSlot(3 + 2 * b);
+        const inv = await grabSlot(3 + 2 * b + 1);
+        dec.add(b, nrm, inv);
+        $('scanProg').value = 0.45 + 0.55 * ((b + 1) / totalMasks);
+        $('scanStatus').textContent = L('Декодирование зелёных масок… ','Decoding green masks… ') + (b + 1) + '/' + bits;
+      }
+      const redBase = 3 + 2 * bits;
+      for (let b = 0; b < 4; b++) {
+        const nrm = await grabSlot(redBase + 2 * b);
+        const inv = await grabSlot(redBase + 2 * b + 1);
+        ver.add(b, nrm, inv);
+        $('scanProg').value = 0.45 + 0.55 * ((bits + b + 1) / totalMasks);
+        $('scanStatus').textContent = L('Красная проверка… ','Red checksum… ') + (b + 1) + '/4';
+      }
+      const cands = dec.candidates(ver);
+      const stepOverH = Math.min(0.25, Math.max(0.05, (parseFloat($('maxSp').value) || 20) / (parseFloat($('treeH').value) || 180)));
+      const pts = selectNearby(cands, marks[0], marks[1], stepOverH);
+      dots = Object.values(pts); redrawOv();
+      if (dots.length < 12) throw new Error(L('Найдено меньше 12 LED (' + dots.length + '). Держите камеру неподвижно и приглушите свет.', 'Found fewer than 12 LEDs (' + dots.length + '). Hold steady in dim room.'));
+      capturedViews.push({
+        size: [samp.width, samp.height], count, top: marks[0].slice(), base: marks[1].slice(), points: pts, method: 'video-binary'
+      });
+      renderViewsList();
+      marks = [];
+      $('scanProg').value = 1;
+      $('scanStatus').textContent = L('Ракурс распознан: ' + dots.length + ' LED! Снимите ещё 1–5 ракурсов с других сторон.',
+        'View decoded: ' + dots.length + ' LEDs! Capture more angles around the tree.');
+      toast(L('Ракурс добавлен: ','View added: ') + dots.length + ' LED');
+    } catch (e) {
+      $('scanStatus').textContent = e.message;
+      toast(e.message, true);
+    } finally {
+      scanning = false;
+      updateScanBtns();
+    }
+  };
+
+  async function startCamera() {
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    if (videoUrl) { URL.revokeObjectURL(videoUrl); videoUrl = null; camVid.removeAttribute('src'); }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: {facingMode: {ideal: facing}, width: {ideal: 1280}, height: {ideal: 720}}, audio: false
+      });
+      camVid.srcObject = stream;
+      await camVid.play();
+      samp.width = camOv.width = camVid.videoWidth;
+      samp.height = camOv.height = camVid.videoHeight;
+      $('stage').classList.remove('hide');
+      marks = []; dots = []; redrawOv();
+      $('scanStatus').textContent = L('Нажмите на верхушку ёлки, затем на основание.','Tap tree top, then base.');
+    } catch (e) {
+      toast(L('Живая камера требует HTTPS — используйте Видео-сканер выше (работает без HTTPS)!','Live camera needs HTTPS — use Video Scanner above (works on HTTP)!'), true);
+    }
+    updateScanBtns();
+  }
+  $('bCam').onclick = startCamera;
+  $('bCamFlip').onclick = () => { facing = facing === 'environment' ? 'user' : 'environment'; startCamera(); };
+  $('bResetMarks').onclick = () => { marks = []; dots = []; redrawOv(); updateScanBtns(); };
+  camOv.onclick = e => {
+    if (!hasMedia() || scanning) return;
+    if (marks.length === 2) { marks = []; dots = []; }
+    const r = camOv.getBoundingClientRect();
+    marks.push([
+      Math.min(camOv.width - 1, (e.clientX - r.left) * camOv.width / r.width),
+      Math.min(camOv.height - 1, (e.clientY - r.top) * camOv.height / r.height)
+    ]);
+    $('scanStatus').textContent = marks.length === 1
+      ? L('Теперь нажмите на основание ёлки.','Now tap the base of the tree.')
+      : (videoUrl
+          ? L('Готово! Нажмите «3. Распознать ракурс из видео».','Ready! Press 3. Decode View from Video.')
+          : L('Готово! Не двигайте камеру и нажмите «Снять ракурс».','Ready! Hold steady and press Capture View.'));
+    redrawOv(); updateScanBtns();
+  };
+  $('bTestGreen').onclick = async () => {
+    try {
+      await scanOp({op: 'all', r: 0, g: 220, b: 0});
+      toast(L('Гирлянда горит зелёным 2 сек.','Tree lights green for 2s'));
+      setTimeout(() => scanOp({op: 'release'}).catch(() => {}), 2000);
+    } catch (e) { toast(e.message, true); }
+  };
+
+  async function grabFrame(params, delayMs) {
+    if (stopScan || document.hidden) throw new Error(L('Съёмка остановлена.','Scan stopped.'));
+    await scanOp(params);
+    await sleep(delayMs);
+    if (stopScan || document.hidden) throw new Error(L('Съёмка остановлена.','Scan stopped.'));
+    if ('requestVideoFrameCallback' in camVid) {
+      await new Promise((res, rej) => {
+        const h = camVid.requestVideoFrameCallback(() => { clearTimeout(t); res(); });
+        const t = setTimeout(() => { camVid.cancelVideoFrameCallback(h); rej(new Error('Camera timeout')); }, 1500);
+      });
+    }
+    sampCtx.drawImage(camVid, 0, 0);
+    return sampCtx.getImageData(0, 0, samp.width, samp.height).data;
+  }
+
+  function detectSingleDot(dark, lit, w, h) {
+    const sc = i => Math.max(0, (lit[i + 1] - dark[i + 1]) - 0.6 * Math.max(0, lit[i] - dark[i], lit[i + 2] - dark[i + 2]));
+    let peak = 0, bx = 0, by = 0;
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const i = (y * w + x) * 4, c = sc(i);
+        if (c < 14 || c * 4 < peak) continue;
+        const wt = c * 2 + sc(i + 4) + sc(i + 4 * w);
+        if (wt > peak) { peak = wt; bx = x; by = y; }
+      }
+    }
+    if (peak < 64) return null;
+    let mass = 0, sx = 0, sy = 0, thr = Math.max(10, peak * 0.1);
+    for (let y = Math.max(0, by - 5); y <= Math.min(h - 1, by + 5); y++) {
+      for (let x = Math.max(0, bx - 5); x <= Math.min(w - 1, bx + 5); x++) {
+        const wt = Math.max(0, sc((y * w + x) * 4) - thr);
+        mass += wt; sx += x * wt; sy += y * wt;
+      }
+    }
+    return mass > 20 ? [Math.round(sx / mass * 10) / 10, Math.round(sy / mass * 10) / 10] : null;
+  }
+
+  function renderViewsList() {
+    const el = $('viewList');
+    el.textContent = '';
+    if (!capturedViews.length) {
+      const n = document.createElement('div');
+      n.className = 'note';
+      n.textContent = L('Пока нет сохранённых ракурсов.','No captured views yet.');
+      el.appendChild(n);
+      updateScanBtns(); return;
+    }
+    capturedViews.forEach((vw, i) => {
+      const d = document.createElement('div');
+      d.className = 'vitem';
+      const sp = document.createElement('span');
+      const nPts = Object.keys(vw.points).length;
+      sp.textContent = '#' + (i + 1) + ' · ' + nPts + '/' + vw.count + ' LED (' + vw.size[0] + '×' + vw.size[1] + ')';
+      const rm = document.createElement('button');
+      rm.className = 'btn sm err'; rm.textContent = '×';
+      rm.onclick = () => { capturedViews.splice(i, 1); renderViewsList(); };
+      d.append(sp, rm);
+      el.appendChild(d);
+    });
+    updateScanBtns();
+  }
+
+  $('bStopScan').onclick = () => { stopScan = true; };
+  $('bScan').onclick = async () => {
+    const count = (treeInfo && treeInfo.stripCount) || 100;
+    const lvl = Math.max(24, Math.min(255, parseInt($('scanLvl').value, 10) || 190));
+    const dly = Math.max(60, Math.min(900, parseInt($('scanDly').value, 10) || 160));
+    const mode = $('scanMode').value;
+    scanning = true; stopScan = false; dots = []; $('scanProg').value = 0; updateScanBtns();
+    try {
+      let cands;
+      if (mode === 'binary') {
+        const bits = Math.max(1, Math.ceil(Math.log2(count)));
+        const tot = 1 + 2 * (bits + 4);
+        let step = 0;
+        const prog = msg => { $('scanProg').value = ++step / tot; $('scanStatus').textContent = msg + ' · ' + step + '/' + tot; };
+        const dark = await grabFrame({op: 'off'}, dly); prog(L('Фон','Background'));
+        const dec = new PatternDecoder(dark, samp.width, samp.height, count, 1);
+        const ver = new PatternDecoder(dark, samp.width, samp.height, count, 0);
+        for (let b = 0; b < bits; b++) {
+          const nrm = await grabFrame({op: 'mask', bit: b, val: 1, chk: 0, r: 0, g: lvl, b: 0}, dly); prog(L('Зелёные маски','Green masks'));
+          const inv = await grabFrame({op: 'mask', bit: b, val: 0, chk: 0, r: 0, g: lvl, b: 0}, dly); prog(L('Зелёные маски','Green masks'));
+          dec.add(b, nrm, inv);
+        }
+        for (let b = 0; b < 4; b++) {
+          const nrm = await grabFrame({op: 'mask', bit: b, val: 1, chk: 1, r: lvl, g: 0, b: 0}, dly); prog(L('Красная проверка','Red checksum'));
+          const inv = await grabFrame({op: 'mask', bit: b, val: 0, chk: 1, r: lvl, g: 0, b: 0}, dly); prog(L('Красная проверка','Red checksum'));
+          ver.add(b, nrm, inv);
+        }
+        cands = dec.candidates(ver);
+      } else {
+        cands = Array.from({length: count}, () => []);
+        const dark = await grabFrame({op: 'off'}, dly);
+        for (let idx = 0; idx < count; idx++) {
+          const lit = await grabFrame({op: 'single', i: idx, r: 0, g: lvl, b: 0}, dly);
+          const pt = detectSingleDot(dark, lit, samp.width, samp.height);
+          if (pt) { cands[idx].push({x: pt[0], y: pt[1], quality: 80}); dots.push(pt); redrawOv(); }
+          $('scanProg').value = (idx + 1) / count;
+          $('scanStatus').textContent = (idx + 1) + '/' + count + ' · ' + L('найдено ','found ') + dots.length;
+        }
+      }
+      const stepOverH = Math.min(0.25, Math.max(0.05, (parseFloat($('maxSp').value) || 20) / (parseFloat($('treeH').value) || 180)));
+      const pts = selectNearby(cands, marks[0], marks[1], stepOverH);
+      dots = Object.values(pts); redrawOv();
+      if (dots.length < 12) throw new Error(L('Найдено меньше 12 LED. Увеличьте паузу или яркость.','Found fewer than 12 LEDs.'));
+      capturedViews.push({
+        size: [samp.width, samp.height], count, top: marks[0].slice(), base: marks[1].slice(), points: pts, method: mode
+      });
+      renderViewsList();
+      marks = [];
+      $('scanStatus').textContent = L('Ракурс сохранён (','View saved (') + dots.length + ' LED). ' + L('Переставьте камеру и отметьте верхушку и основание.','Move camera and mark top & base for next view.');
+      toast(L('Ракурс добавлен: ','View added: ') + dots.length + ' LED');
+    } catch (e) {
+      $('scanStatus').textContent = e.message;
+      toast(e.message, true);
+    } finally {
+      scanning = false;
+      scanOp({op: 'release'}).catch(() => {});
+      updateScanBtns();
+    }
+  };
+
+  $('bBuild3D').onclick = async () => {
+    try {
+      const map = reconstructViews(capturedViews, {
+        treeHeightCm: parseFloat($('treeH').value) || 180,
+        maxSpacingCm: parseFloat($('maxSp').value) || 20,
+        interpolate: $('interpChk').checked
+      });
+      await uploadMapToEsp(map);
+      showTab('map');
+    } catch (e) { toast(e.message, true); }
+  };
+  $('bExpViews').onclick = () => {
+    const blob = new Blob([JSON.stringify(capturedViews, null, 2)], {type: 'application/json'});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'tree3d-views.json'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+  $('fViews').onchange = async e => {
+    try {
+      for (const f of e.target.files) {
+        const j = JSON.parse(await f.text());
+        if (Array.isArray(j)) capturedViews.push(...j); else if (j && j.points) capturedViews.push(j);
+      }
+      renderViewsList();
+      toast(L('Ракурсы загружены: ','Views loaded: ') + capturedViews.length);
+    } catch (err) { toast(err.message, true); }
+    e.target.value = '';
+  };
+  $('bClrViews').onclick = () => { capturedViews = []; renderViewsList(); };
+
+  // TAB 3: LIVE WEBAUDIO MUSIC STREAM OVER WS BINARY (0x54 'T')
+  let audioCtx = null, analyser = null, micStream = null, musWs = null, musRaf = 0, fileSrcNode = null;
+  $('musSrc').onchange = () => $('musFileBox').classList.toggle('hide', $('musSrc').value !== 'file');
+  $('fAudio').onchange = e => {
+    const f = e.target.files[0];
+    if (f) $('audEl').src = URL.createObjectURL(f);
+  };
+  $('sSens').oninput = () => { $('vSens').textContent = ($('sSens').value / 100).toFixed(1); };
+  $('sMBri').oninput = () => { $('vMBri').textContent = $('sMBri').value + '%'; };
+
+  function stopMusic() {
+    cancelAnimationFrame(musRaf); musRaf = 0; liveRgb = null;
+    if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+    if (musWs) { try { musWs.close(); } catch (_) {} musWs = null; }
+    $('bMusStart').disabled = false; $('bMusStop').disabled = true;
+    $('mLow').style.width = $('mMid').style.width = $('mHigh').style.width = '0%';
+    $('musStatus').textContent = L('Поток остановлен.','Stream stopped.');
+    scanOp({op: 'release'}).catch(() => {});
+  }
+  $('bMusStop').onclick = stopMusic;
+
+  $('bMusStart').onclick = async () => {
+    try {
+      if (!treeMap || !treeMap.points || !treeMap.points.length) await refreshAll(false);
+      const count = (treeMap && treeMap.count) || (treeInfo && treeInfo.stripCount) || 100;
+      const pts = (treeMap && treeMap.points ? treeMap.points : []).map(pt => {
+        const ang = Math.atan2(pt.xyz[0], pt.xyz[2]);
+        const sec = Math.min(5, Math.max(0, Math.floor((ang / 6.2831853 + 0.5) * 6)));
+        return {index: pt.index, y: pt.xyz[1], angle: ang, sector: sec};
+      });
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') await audioCtx.resume();
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 2048; analyser.smoothingTimeConstant = 0;
+      if ($('musSrc').value === 'mic') {
+        micStream = await navigator.mediaDevices.getUserMedia({audio: true, video: false});
+        audioCtx.createMediaStreamSource(micStream).connect(analyser);
+      } else {
+        const aud = $('audEl');
+        if (!aud.src) throw new Error(L('Сначала выберите аудиофайл.','Choose an audio file first.'));
+        if (!fileSrcNode) { fileSrcNode = audioCtx.createMediaElementSource(aud); fileSrcNode.connect(audioCtx.destination); }
+        fileSrcNode.connect(analyser);
+        await aud.play();
+      }
+      const wsHost = apiBase ? apiBase.replace(/^http/i, 'ws') : ((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+      musWs = new WebSocket(wsHost + '/ws');
+      musWs.binaryType = 'arraybuffer';
+      await new Promise((res, rej) => {
+        musWs.onopen = res;
+        musWs.onerror = () => rej(new Error('WebSocket error'));
+        setTimeout(() => rej(new Error('WebSocket timeout')), 5000);
+      });
+      const levels = new MusicLevels(audioCtx.sampleRate, analyser.fftSize);
+      const spec = new Float32Array(analyser.frequencyBinCount);
+      const rgb = new Uint8Array(count * 3);
+      liveRgb = rgb;
+      const CHUNK = 180;
+      let lastSend = 0;
+      $('bMusStart').disabled = true; $('bMusStop').disabled = false;
+      $('musStatus').textContent = L('Трансляция 3D-светомузыки активна…','Streaming live 3D music…');
+
+      const tick = () => {
+        if (!musWs || musWs.readyState !== 1) { stopMusic(); return; }
+        musRaf = requestAnimationFrame(tick);
+        const now = performance.now();
+        if (now - lastSend < 36) return; // ~28 FPS
+        lastSend = now;
+        analyser.getFloatFrequencyData(spec);
+        const aud = levels.update(spec, now * 0.001, $('sSens').value / 100);
+        $('mLow').style.width = Math.round(aud.low * 100) + '%';
+        $('mMid').style.width = Math.round(aud.mid * 100) + '%';
+        $('mHigh').style.width = Math.round(aud.high * 100) + '%';
+        rgb.fill(0);
+        renderMusic($('musMode').value, pts, aud, now * 0.001, $('sMBri').value / 100, rgb);
+        if (musWs.bufferedAmount < 4096) {
+          for (let start = 0; start < count; start += CHUNK) {
+            const len = Math.min(CHUNK, count - start);
+            const isLast = (start + len >= count);
+            const pkt = new Uint8Array(3 + len * 3);
+            pkt[0] = 0x54; // BINARY_PROTOCOL_TREE3D ('T')
+            pkt[1] = ((start >> 8) & 0x7F) | (isLast ? 0x80 : 0);
+            pkt[2] = start & 0xFF;
+            pkt.set(rgb.subarray(start * 3, (start + len) * 3), 3);
+            musWs.send(pkt);
+          }
+        }
+      };
+      musRaf = requestAnimationFrame(tick);
+    } catch (e) {
+      stopMusic();
+      toast(e.message, true);
+    }
+  };
+
+  $('selLang').value = isRu ? 'ru' : 'en';
+  $('selLang').onchange = () => {
+    const v = $('selLang').value;
+    isRu = (v === 'ru');
+    try { localStorage.setItem('wled.ui.language', v); } catch (_) {}
+    applyLang();
+    updateInfoTable();
+    renderViewsList();
+  };
+  $('bRefInfo').onclick = () => refreshAll(true);
+
+  // Init
+  applyLang();
+  renderViewsList();
+  resize3D();
+  draw3D();
+  if (location.hash === '#scan') showTab('scan');
+  else if (location.hash === '#music') showTab('music');
+  refreshAll(false);
+})();
+</script>
+</body>
+</html>

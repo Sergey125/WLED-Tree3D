@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>3D-карта ёлки</title>
+  <style>
+    :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #101914; color: #e9f1e9; }
+    body { margin: 0 auto; max-width: 930px; padding: 28px 20px; }
+    h1 { font-size: 1.8rem; margin: 0; }
+    p { color: #bdd3c3; line-height: 1.5; }
+    canvas { width: 100%; height: min(67vh, 620px); background: #07120c; border-radius: 10px; touch-action: none; cursor: grab; }
+    canvas:active { cursor: grabbing; }
+  </style>
+</head>
+<body>
+  <h1>3D-карта ёлки</h1>
+  <p id="status"></p>
+  <canvas tabindex="0" aria-label="3D-карта. Используйте стрелки или перетаскивание для поворота."></canvas>
+  <p>Поворачивайте мышью или клавишами со стрелками. Нажмите на точку, чтобы увидеть номер LED.</p>
+  <p id="selection" aria-live="polite"></p>
+  <script type="application/json" id="map">__MAP__</script>
+  <script>
+    const map = JSON.parse(document.getElementById('map').textContent);
+    const canvas = document.querySelector('canvas');
+    const context = canvas.getContext('2d');
+    const selection = document.getElementById('selection');
+    const interpolated = map.points.filter(point => point.interpolated).length;
+    const estimateLabel = interpolated ? ` · расчётных: ${interpolated}` : '';
+    document.getElementById('status').textContent = `${map.points.length} из ${map.count} LED${estimateLabel} · ракурсов: ${map.views.length} · медианная ошибка: ${map.median_error_px} пикс.`;
+    let yaw = 0;
+    let pitch = 0.12;
+    let drag;
+    let screen = [];
+    let selected;
+    const radius = Math.max(0.55, ...map.points.map(({xyz: [x, y, z]}) => Math.hypot(x, y - 0.5, z)));
+    function draw() {
+      const {width, height} = canvas.getBoundingClientRect();
+      const density = devicePixelRatio || 1;
+      canvas.width = width * density;
+      canvas.height = height * density;
+      context.scale(density, density);
+      const scale = 0.43 * Math.min(height, width) / radius;
+      const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+      screen = map.points.map(point => {
+        const [x, y, z] = point.xyz;
+        const horizontal = x * cy - z * sy;
+        const depth = x * sy + z * cy;
+        const vertical = (y - 0.5) * cp - depth * sp;
+        return {x: width / 2 + horizontal * scale, y: height / 2 - vertical * scale,
+                z: (y - 0.5) * sp + depth * cp, point};
+      }).sort((a, b) => a.z - b.z);
+      for (const {x, y, z, point} of screen) {
+        context.beginPath();
+        context.fillStyle = `hsl(${155 - 42 * point.xyz[1]} 74% ${60 + 22 * z / radius}%)`;
+        if (point.interpolated) context.fillStyle = '#ffae60';
+        if (point === selected) context.fillStyle = '#ffefaf';
+        context.arc(x, y, point === selected ? 6 : 3.2, 0, Math.PI * 2);
+        context.fill();
+      }
+    }
+    canvas.addEventListener('pointerdown', event => {
+      canvas.setPointerCapture(event.pointerId);
+      drag = [event.clientX, event.clientY, yaw, pitch];
+    });
+    canvas.addEventListener('pointermove', event => {
+      if (!drag) return;
+      yaw = drag[2] + (event.clientX - drag[0]) * 0.012;
+      pitch = drag[3] + (event.clientY - drag[1]) * 0.012;
+      draw();
+    });
+    canvas.addEventListener('pointerup', event => {
+      if (drag && Math.hypot(event.clientX - drag[0], event.clientY - drag[1]) < 4) {
+        const rect = canvas.getBoundingClientRect();
+        const hit = screen.slice().reverse().find(p => Math.hypot(p.x - event.clientX + rect.left, p.y - event.clientY + rect.top) < 8);
+        selected = hit?.point;
+        selection.textContent = '';
+        if (selected) {
+          const details = selected.interpolated ? 'положение рассчитано между соседними LED' : `ракурсов: ${selected.views} · ошибка: ${selected.error_px} пикс.`;
+          selection.textContent = `LED ${selected.index} · ${details}`;
+        }
+        draw();
+      }
+      drag = null;
+    });
+    canvas.addEventListener('pointercancel', () => { drag = null; });
+    canvas.addEventListener('keydown', event => {
+      if (!event.key.startsWith('Arrow')) return;
+      event.preventDefault();
+      if (event.key === 'ArrowLeft') yaw -= 0.12;
+      if (event.key === 'ArrowRight') yaw += 0.12;
+      if (event.key === 'ArrowUp') pitch -= 0.12;
+      if (event.key === 'ArrowDown') pitch += 0.12;
+      draw();
+    });
+    new ResizeObserver(draw).observe(canvas);
+  </script>
+</body>
+</html>
