@@ -157,11 +157,15 @@ audio{width:100%;margin-top:6px;border-radius:12px}
     </div>
 
     <div class="sec">
-      <h3 data-i="mapFileTitle">Файл 3D-карты</h3>
+      <h3 data-i="mapFileTitle">Файл 3D-карты и плейлист</h3>
       <div class="row">
         <label class="btn" style="cursor:pointer"><span data-i="impMap">Загрузить map.json</span><input id="fMap" type="file" accept=".json,application/json" class="hide"></label>
         <button class="btn" id="bExpMap" data-i="expMap">Скачать map.json</button>
         <button class="btn err" id="bDelMap" data-i="delMap">Сбросить карту</button>
+      </div>
+      <div class="row">
+        <button class="btn ok" id="bMakePl" data-i="makePl">Создать новогодний 3D-плейлист</button>
+        <a class="btn" id="lPf" href="/pixelforge.htm" data-i="btnPf">Загрузить GIF / Текст (PixelForge)</a>
       </div>
       <div class="note" id="mapMeta">—</div>
     </div>
@@ -1102,8 +1106,8 @@ function findBlueSyncPair(samples, expectedSpanSec) {
   const I18N_EN = {
     back:'WLED',tMap:'3D Map',tScan:'Scanner',tMusic:'Music',tInfo:'Info / OTA',pwr:'Power',ctrl:'WLED Host:',
     connect:'Connect',spin:'Auto-spin',mapHint:'Drag to rotate · tap a dot to flash that physical LED on the tree',
-    fxTitle:'Built-in 3D Effects',bri:'Brightness',spd:'Speed',int:'Intensity',mapFileTitle:'3D Map File',
-    impMap:'Upload map.json',expMap:'Download map.json',delMap:'Reset Map',
+    fxTitle:'Built-in 3D Effects',bri:'Brightness',spd:'Speed',int:'Intensity',mapFileTitle:'3D Map & Playlist',
+    impMap:'Upload map.json',expMap:'Download map.json',delMap:'Reset Map',makePl:'Create Holiday 3D Playlist',btnPf:'Upload GIF / Text (PixelForge)',
     pinMsg:'Settings locked by PIN:',pinUnlock:'Unlock',lockPin:'Lock PIN',btnSec:'PIN / Security',
     vidTitle:'1. Video Scanner (works over HTTP without HTTPS)',
     vidHelp:'1) Start optical cycle on tree · 2) Record 10–12s steady video (2 blue flashes) · 3) Tap top & base and press Decode View. Repeat from 2–6 sides.',
@@ -1168,6 +1172,7 @@ function findBlueSyncPair(samples, expectedSpanSec) {
     $('lSec').href = prefix + '/settings/sec';
     $('lWifi').href = prefix + '/settings/wifi';
     $('lHome').href = prefix + '/';
+    $('lPf').href = prefix + '/pixelforge.htm';
   }
   if (isRemote) {
     $('hostbar').classList.remove('hide');
@@ -1961,7 +1966,46 @@ function findBlueSyncPair(samples, expectedSpanSec) {
   };
   $('bRefInfo').onclick = () => refreshAll(true);
 
+  $('bMakePl').onclick = async () => {
+    if (!confirm(L('Создать 8 новогодних 3D-пресетов (ID 1–8) и объединённый плейлист (ID 10) и запустить его?','Create 8 holiday 3D presets (ID 1–8) plus combined playlist (ID 10) and start it?'))) return;
+    const base = treeModeFirst || 220;
+    const items = [
+      [1, '3D Спираль', {on:true,bri:220,seg:[{fx:base+0,sx:128,ix:140}]}],
+      [2, '3D Снегопад', {on:true,bri:220,seg:[{fx:base+2,sx:120,ix:150}]}],
+      [3, '3D Сияние', {on:true,bri:220,seg:[{fx:base+3,sx:110,ix:160}]}],
+      [4, '3D Карамель', {on:true,bri:220,seg:[{fx:base+6,sx:130,ix:150}]}],
+      [5, '3D Фейерверк', {on:true,bri:235,seg:[{fx:base+17,sx:140,ix:170}]}],
+      [6, '3D Светлячки', {on:true,bri:220,seg:[{fx:base+14,sx:128,ix:160}]}],
+      [7, '3D Год 2027', {on:true,bri:220,seg:[{fx:base+15,sx:115,ix:140}]}],
+      [8, '3D С Новым Годом!', {on:true,bri:220,seg:[{fx:122,sx:125,ix:128,n:'С Новым Годом!',col:[[255,215,60],[6,18,40],[255,80,80]]}]}]
+    ];
+    try {
+      for (const [id, name, state] of items) {
+        await apiJson('/json/state', {...state, psave: id, n: name, ib: true, sb: false});
+        await sleep(120);
+      }
+      await apiJson('/json/state', {
+        psave: 10, n: '3D Ёлка Плейлист',
+        playlist: {ps: [1,2,3,4,5,6,7,8], dur: [250,250,250,250,250,250,250,220], transition: 10, repeat: 0, r: false}
+      });
+      await sleep(150);
+      await apiJson('/json/state', {ps: 10});
+      toast(L('3D-плейлист (ID 10) создан и запущен!','3D Playlist (ID 10) created and started!'));
+      await refreshAll(false);
+    } catch (e) { toast(e.message, true); }
+  };
+
   // Init
+  const isEmbed = new URLSearchParams(location.search).get('embed') === '1';
+  if (isEmbed) {
+    document.querySelector('.top').classList.add('hide');
+    $('hostbar').classList.add('hide');
+    $('pinbar').classList.add('hide');
+    document.querySelectorAll('#tab-map .sec').forEach((s, idx) => { if (idx > 0) s.classList.add('hide'); });
+    $('mapHint').classList.add('hide');
+    document.querySelector('.wrap').style.padding = '4px';
+    $('view3d').style.height = 'calc(100vh - 28px)';
+  }
   applyLang();
   renderViewsList();
   resize3D();

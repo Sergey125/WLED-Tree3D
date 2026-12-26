@@ -98,6 +98,8 @@ public:
 
   // Rendering
   void drawCharacter(uint32_t unicode, int16_t x, int16_t y, uint32_t color, uint32_t col2, int8_t rotate);
+  void drawCharacterToBuffer(uint32_t unicode, int16_t x, int16_t y, uint32_t color, uint32_t col2, int8_t rotate,
+                             uint32_t* buf, int cols, int rows);
 
 private:
   Segment* _segment;

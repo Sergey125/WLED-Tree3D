@@ -1,5 +1,13 @@
 # Changelog — WLED-Tree3D
 
+## v1.0.1 (2026-12-26)
+
+- **Unified 3D Tree mode (`Ёлочка 3D`)** — all WLED features now work natively for the 3D tree without splitting into separate interfaces:
+  - **Custom 3D Russian & English Scrolling Text** (`fx 122 Scrolling Text` & `fx 236 3D Marquee`): renders any UTF-8 Cyrillic/Latin text from the segment name (or inline input in the Effects tab) with WLED fonts, clock/date tokens, and backgrounds wrapped cylindrically around the 3D tree.
+  - **Custom 3D Cylindrical GIF playback** (`fx 53 Image` + **PixelForge**): PixelForge automatically targets a `24×16` cylindrical grid in 3D Tree mode, and uploaded `.gif` files project directly onto the 3D tree coordinates via an O(N) row-bucketed lookup cache (fully compatible with WLED Presets & Playlists).
+  - **Live 3D Tree Peek** (`Просмотр`): WLED's built-in Peek button now opens an embedded interactive 3D preview (`/tree?embed=1`) in 3D Tree mode.
+  - **1-click Holiday 3D Playlist generator** in `/tree` creating 8 curated 3D presets (including custom 3D Russian text) + combined looping WLED Playlist.
+
 ## v1.0.0 (2026-12-26)
 
 - Initial release of **WLED-Tree3D** based on WLED 16.0.7.

@@ -73,7 +73,7 @@ Halloween Eyes|Глаза в темноте
 Heartbeat|Сердцебиение
 Hiphotic|Гипнотические волны
 ICU|Я тебя вижу
-Image|Изображение
+Image|Изображение (GIF)
 Juggle|Жонглирование
 Juggles|Несколько жонглёров
 Julia|Множество Жюлиа

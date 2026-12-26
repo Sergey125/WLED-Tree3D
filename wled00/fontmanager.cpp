@@ -421,3 +421,33 @@ void FontManager::drawCharacter(uint32_t unicode, int16_t x, int16_t y, uint32_t
     }
   }
 }
+
+void FontManager::drawCharacterToBuffer(uint32_t unicode, int16_t x, int16_t y, uint32_t color, uint32_t col2,
+                                        int8_t rotate, uint32_t* buf, int cols, int rows) {
+  uint8_t w, h;
+  const uint8_t* bitmap = getGlyphBitmap(unicode, w, h);
+  if (!bitmap || w == 0 || !buf || cols <= 0 || rows <= 0) return;
+  CRGBPalette16 grad = col2 ? CRGBPalette16(CRGB(color), CRGB(col2)) : SEGPALETTE;
+  uint16_t bitIndex = 0;
+  for (int row = 0; row < h; row++) {
+    CRGBW c = ColorFromPalette(grad, (row + 1) * 255 / h, 255, LINEARBLEND_NOWRAP);
+    for (int col = 0; col < w; col++) {
+      uint16_t bytePos = bitIndex >> 3;
+      uint8_t bitPos = 7 - (bitIndex & 7);
+      if ((bitmap[bytePos] >> bitPos) & 1) {
+        int x0, y0;
+        switch (rotate) {
+          case -1: x0 = x + row;         y0 = y + col;         break;
+          case  1: x0 = x + (h-1) - row; y0 = y + (w-1) - col; break;
+          case -2:
+          case  2: x0 = x + (w-1) - col; y0 = y + (h-1) - row; break;
+          default: x0 = x + col;         y0 = y + row;         break;
+        }
+        if (x0 >= 0 && x0 < cols && y0 >= 0 && y0 < rows) {
+          buf[y0 * cols + x0] = c.color32;
+        }
+      }
+      bitIndex++;
+    }
+  }
+}

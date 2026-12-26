@@ -475,12 +475,15 @@ function ovHide(){getId('ov').classList.remove('loading');getId('ov').style.disp
 /* segments */
 function segLoad(){
 	const s1=getId('seg'),v1=s1.value,s2=getId('segT'),v2=s2.value;
-	fetch(getURL('/json/state')).then(r=>r.json()).then(j=>{
+	Promise.all([fetch(getURL('/json/state')).then(r=>r.json()), fetch(getURL('/json/info')).then(r=>r.json()).catch(()=>({}))]).then(([j,info])=>{
+		const isTree = !!(info && info.leds && !info.leds.matrix && info.leds.tree3d);
 		s1.innerHTML=''; s2.innerHTML='';
 		if(j.seg&&j.seg.length){
 			j.seg.forEach(({id,n,start,stop,startY,stopY,fx})=>{
-				const w=stop-start,h=(stopY-startY)||1;
-				const t = (n || `Segment ${id}`) + (h>1 ? ` (${w}x${h})` : ` (${w}px)`) + (fx===imgageFX ? ' [Image]' : (fx===txtFX ? ' [Scrolling Text]' : ''));
+				let w=stop-start,h=(stopY-startY)||1;
+				if(isTree && h<=1){ w=24; h=16; }
+				const dimLbl = isTree ? ` (3D Tree ${w}x${h})` : (h>1 ? ` (${w}x${h})` : ` (${w}px)`);
+				const t = (n || `Segment ${id}`) + dimLbl + (fx===imgageFX ? ' [Image]' : (fx===txtFX ? ' [Scrolling Text]' : ''));
 				const o=new Option(t,id);
 				o.dataset.w=w; o.dataset.h=h; o.dataset.fx=fx||0;
 				s1.add(o); // gif tool
@@ -488,6 +491,7 @@ function segLoad(){
 			});
 		}else{
 			const o=new Option('Segment 0',0);
+			if(isTree){ o.dataset.w=24; o.dataset.h=16; }
 			s1.add(o); s2.add(o.cloneNode(true));
 		}
 		if(v1) s1.value=v1; if(v2) s2.value=v2;

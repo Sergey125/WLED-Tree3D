@@ -6404,11 +6404,18 @@ static uint8_t selectTextFont(const char* text, int rows, bool useCustomFont, ui
   return legacyFont;
 }
 
+bool tree3dIsEnabled();
+static void renderTree3DCylinderBuffer(const uint32_t* buf, int cols, int rows);
+
 void mode_2Dscrollingtext(void) {
-  if (!strip.isMatrix || !SEGMENT.is2D()) FX_FALLBACK_STATIC; // not a 2D set-up
+  const bool tree3d = (!strip.isMatrix || !SEGMENT.is2D()) && tree3dIsEnabled();
+  if (!tree3d && (!strip.isMatrix || !SEGMENT.is2D())) FX_FALLBACK_STATIC; // not a 2D or 3D Tree set-up
   FontManager fontManager(&SEGMENT);
-  const int cols = SEG_W;
-  const int rows = SEG_H;
+  constexpr int TREE3D_TEXT_W = 32;
+  constexpr int TREE3D_TEXT_H = 10;
+  static uint32_t s_treeTextBuf[TREE3D_TEXT_W * TREE3D_TEXT_H];
+  const int cols = tree3d ? TREE3D_TEXT_W : SEG_W;
+  const int rows = tree3d ? TREE3D_TEXT_H : SEG_H;
 
   // generate time/date if there are any # tokens or no segment name set
   char text[WLED_MAX_SEGNAME_LEN+1] = {'\0'};
@@ -6550,7 +6557,22 @@ void mode_2Dscrollingtext(void) {
     SEGENV.step = strip.now + map(SEGMENT.speed, 0, 255, 250, 50);
   }
 
-  if (appearance.legacy()) {
+  if (tree3d) {
+    const uint32_t a = SEGMENT.textBgStart, b = SEGMENT.textBgEnd;
+    if (appearance.legacy()) {
+      const uint32_t bg = SEGCOLOR(1);
+      for (int k = 0; k < cols * rows; ++k) s_treeTextBuf[k] = bg;
+    } else if (appearance.mode() == 1 || appearance.mode() == 6 || !appearance.strength()) {
+      const uint32_t bg = appearance.pixel(a, b, 0, 0, cols, rows, strip.now);
+      for (int k = 0; k < cols * rows; ++k) s_treeTextBuf[k] = bg;
+    } else {
+      for (int y = 0; y < rows; y++) {
+        const uint32_t line = appearance.mode() == 2 ? appearance.pixel(a, b, 0, y, cols, rows, strip.now) : 0;
+        for (int x = 0; x < cols; x++)
+          s_treeTextBuf[y * cols + x] = appearance.mode() == 2 ? line : appearance.pixel(a, b, x, y, cols, rows, strip.now);
+      }
+    }
+  } else if (appearance.legacy()) {
     SEGMENT.fade_out(255 - (SEGMENT.custom1>>4));  // legacy background and trail
   } else {
     const uint32_t a = SEGMENT.textBgStart, b = SEGMENT.textBgEnd;
@@ -6597,11 +6619,13 @@ void mode_2Dscrollingtext(void) {
 
     int16_t drawY = yoffset + (rows - glyphHeight) / 2; // center glyph vertically
 
-    fontManager.drawCharacter(unicode, drawX, drawY, col1, col2, rotate);
+    if (tree3d) fontManager.drawCharacterToBuffer(unicode, drawX, drawY, col1, col2, rotate, s_treeTextBuf, cols, rows);
+    else fontManager.drawCharacter(unicode, drawX, drawY, col1, col2, rotate);
     currentXOffset += advance;
   }
+  if (tree3d) renderTree3DCylinderBuffer(s_treeTextBuf, cols, rows);
 }
-static const char _data_FX_MODE_2DSCROLLTEXT[] PROGMEM = "Scrolling Text@!,Y Offset,Trail,Font size,Rotate,Gradient,Custom Font,Reverse;!,!,Gradient;!;2;ix=128,c1=0,rev=0,mi=0,rY=0,mY=0";
+static const char _data_FX_MODE_2DSCROLLTEXT[] PROGMEM = "Scrolling Text@!,Y Offset,Trail,Font size,Rotate,Gradient,Custom Font,Reverse;!,!,Gradient;!;12;ix=128,c1=0,rev=0,mi=0,rY=0,mY=0";
 
 
 ////////////////////////////
@@ -10986,14 +11010,39 @@ static const char _data_FX_MODE_SLOW_TRANSITION[] PROGMEM = "Slow Transition@Tim
 #include "tree3d_effects.h"
 static_assert(FX_MODE_TREE3D_FIRST + Tree3DEffects::Count == MODE_COUNT && MODE_COUNT <= 255, "Check Tree3D effect IDs");
 
+static void renderTree3DCylinderBuffer(const uint32_t* buf, int cols, int rows) {
+  if (!buf || cols <= 0 || rows <= 0) return;
+  const uint16_t len = SEGLEN;
+  const uint16_t start = SEGMENT.start;
+  const uint16_t total = strip.getLengthTotal();
+  for (uint16_t i = 0; i < len; ++i) {
+    float px = 0.0f, py = 0.0f, pz = 0.0f;
+    bool mapped = true;
+    tree3dMap.getCoord(uint16_t(start + i), total, px, py, pz, mapped);
+    const float u = Tree3DEffects::wrap01(Tree3DEffects::fastAtan2(px, pz) / Tree3DEffects::TAU_F + 0.5f);
+    const float v = Tree3DEffects::clamp01((0.86f - py) / 0.72f);
+    int cx = int(u * float(cols));
+    if (cx < 0) cx = 0; else if (cx >= cols) cx = cols - 1;
+    int cy = int(v * float(rows - 1) + 0.5f);
+    if (cy < 0) cy = 0; else if (cy >= rows) cy = rows - 1;
+    SEGMENT.setPixelColor(i, buf[cy * cols + cx]);
+  }
+}
+
 // Both sides of a transition have their own current segment and mode.
 static void modeTree3D() {
+  const Tree3DEffects::Scene sc = Tree3DEffects::Scene(SEGMENT.mode - FX_MODE_TREE3D_FIRST);
+  #ifndef WLED_DISABLE_2D
+  if (sc == Tree3DEffects::Marquee && SEGMENT.name && SEGMENT.name[0] != '\0') {
+    mode_2Dscrollingtext();
+    return;
+  }
+  #endif
   const uint16_t len = SEGLEN;
   const uint16_t start = SEGMENT.start;
   const uint16_t total = strip.getLengthTotal();
   Tree3DEffects::render(
-    tree3dMap, len, strip.now, SEGMENT.speed, SEGMENT.intensity,
-    Tree3DEffects::Scene(SEGMENT.mode - FX_MODE_TREE3D_FIRST),
+    tree3dMap, len, strip.now, SEGMENT.speed, SEGMENT.intensity, sc,
     [](uint16_t i, uint32_t color) { SEGMENT.setPixelColor(i, color); },
     start, total
   );

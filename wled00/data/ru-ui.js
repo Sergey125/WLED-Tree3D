@@ -28,6 +28,8 @@ Garland brightness|Яркость гирлянды
 Effect|Эффект
 Effect mode|Режим эффекта
 Text font|Шрифт текста
+Text:|Текст:
+Upload / Select GIF|Загрузить / выбрать GIF
 Automatic|Авто
 Compact 5×8|Компактный 5×8
 Large 6×10|Крупный 6×10

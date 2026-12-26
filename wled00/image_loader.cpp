@@ -1,4 +1,9 @@
 #include "wled.h"
+#define WLED_FX_SIN sin_approx
+#define WLED_FX_COS cos_approx
+#include "tree3d.h"
+#include "tree3d_effects.h"
+#include <vector>
 
 #ifdef WLED_ENABLE_GIF
 
@@ -51,6 +56,72 @@ static Segment* activeSeg;
 static uint16_t gifWidth, gifHeight;
 static int lastCoordinate; // last coordinate (x+y) that was set, used to reduce redundant pixel writes
 static uint16_t perPixelX, perPixelY; // scaling factors when upscaling
+
+struct Tree3DGifCell {
+  uint16_t led;
+  uint16_t gx;
+};
+static std::vector<Tree3DGifCell> s_t3Cells;
+static std::vector<uint16_t> s_t3RowStart;
+static uint16_t s_t3GifW = 0, s_t3GifH = 0, s_t3Start = 0, s_t3Len = 0, s_t3MapCnt = 0;
+static bool s_t3MapLoaded = false;
+
+static void clearTree3DGifMap() {
+  s_t3Cells.clear();
+  s_t3Cells.shrink_to_fit();
+  s_t3RowStart.clear();
+  s_t3RowStart.shrink_to_fit();
+  s_t3GifW = s_t3GifH = s_t3Start = s_t3Len = s_t3MapCnt = 0;
+  s_t3MapLoaded = false;
+}
+
+static void ensureTree3DGifMap(Segment* seg, uint16_t gw, uint16_t gh) {
+  if (!seg || gw == 0 || gh == 0) return;
+  const uint16_t segLen = uint16_t(seg->vLength());
+  const uint16_t mapCnt = tree3dMap.loaded ? tree3dMap.header.count : 0;
+  if (s_t3GifW == gw && s_t3GifH == gh && s_t3Start == seg->start && s_t3Len == segLen &&
+      s_t3MapLoaded == tree3dMap.loaded && s_t3MapCnt == mapCnt && !s_t3RowStart.empty()) {
+    return;
+  }
+  s_t3RowStart.assign(size_t(gh) + 1u, 0u);
+  std::vector<uint16_t> ledGx(segLen), ledGy(segLen);
+  const uint16_t total = strip.getLengthTotal();
+  for (uint16_t i = 0; i < segLen; ++i) {
+    float px = 0.0f, py = 0.0f, pz = 0.0f;
+    bool mapped = true;
+    tree3dMap.getCoord(uint16_t(seg->start + i), total, px, py, pz, mapped);
+    const float u = Tree3DEffects::wrap01(Tree3DEffects::fastAtan2(px, pz) / Tree3DEffects::TAU_F + 0.5f);
+    const float v = Tree3DEffects::clamp01(1.0f - py);
+    uint16_t gx = uint16_t(u * float(gw));
+    if (gx >= gw) gx = uint16_t(gw - 1u);
+    uint16_t gy = uint16_t(v * float(gh - 1u) + 0.5f);
+    if (gy >= gh) gy = uint16_t(gh - 1u);
+    ledGx[i] = gx;
+    ledGy[i] = gy;
+    s_t3RowStart[gy + 1u]++;
+  }
+  for (uint16_t y = 1u; y <= gh; ++y) s_t3RowStart[y] = uint16_t(s_t3RowStart[y] + s_t3RowStart[y - 1u]);
+  s_t3Cells.resize(segLen);
+  std::vector<uint16_t> cursor = s_t3RowStart;
+  for (uint16_t i = 0; i < segLen; ++i) {
+    const uint16_t gy = ledGy[i];
+    s_t3Cells[cursor[gy]++] = Tree3DGifCell{i, ledGx[i]};
+  }
+  s_t3GifW = gw; s_t3GifH = gh;
+  s_t3Start = seg->start; s_t3Len = segLen;
+  s_t3MapLoaded = tree3dMap.loaded; s_t3MapCnt = mapCnt;
+}
+
+static void drawPixelCallbackTree3D(int16_t x, int16_t y, uint8_t red, uint8_t green, uint8_t blue) {
+  if (!activeSeg || y < 0 || x < 0 || uint16_t(y) >= s_t3GifH || uint16_t(x) >= s_t3GifW) return;
+  const uint16_t begin = s_t3RowStart[uint16_t(y)];
+  const uint16_t end = s_t3RowStart[uint16_t(y) + 1u];
+  for (uint16_t k = begin; k < end; ++k) {
+    if (s_t3Cells[k].gx == uint16_t(x)) {
+      activeSeg->setPixelColor(s_t3Cells[k].led, red, green, blue);
+    }
+  }
+}
 
 void screenClearCallback(void) {
   activeSeg->fill(0);
@@ -183,13 +254,18 @@ byte renderImageToSegment(Segment &seg) {
       return IMAGE_ERROR_GIF_DECODE;
     }
     if (activeSeg->is2D()) {
+      clearTree3DGifMap();
       perPixelX   = (activeSeg->vWidth()  + gifWidth -1) / gifWidth;
       perPixelY   = (activeSeg->vHeight() + gifHeight-1) / gifHeight;
       if (activeSeg->vWidth() != gifWidth || activeSeg->vHeight() != gifHeight) {
         decoder.setDrawPixelCallback(drawPixelCallback2D);        // use 2D callback with scaling
         //DEBUG_PRINTLN(F("scaling image"));
       }
+    } else if (tree3dIsEnabled()) {
+      ensureTree3DGifMap(activeSeg, gifWidth, gifHeight);
+      decoder.setDrawPixelCallback(drawPixelCallbackTree3D);      // cylindrical 3D tree projection
     } else {
+      clearTree3DGifMap();
       int totalImgPix = (int)gifWidth * gifHeight;
       if (totalImgPix - activeSeg->vLength() == 1) totalImgPix--; // handle off-by-one: skip last pixel instead of first (gifs constructed from 1D input pad last pixel if length is odd)
       perPixelX   = (activeSeg->vLength() + totalImgPix-1) / totalImgPix;
@@ -202,6 +278,9 @@ byte renderImageToSegment(Segment &seg) {
 
   if (gifDecodeFailed) return IMAGE_ERROR_PREV;
   if (!file) { gifDecodeFailed = true; return IMAGE_ERROR_FILE_MISSING; }
+  if (!activeSeg->is2D() && tree3dIsEnabled()) {
+    ensureTree3DGifMap(activeSeg, gifWidth, gifHeight);
+  }
   //if (!decoder) { gifDecodeFailed = true; return IMAGE_ERROR_DECODER_ALLOC; }
 
   // speed 0 = half speed, 128 = normal, 255 = full FX FPS
@@ -235,6 +314,7 @@ void endImagePlayback(Segment *seg) {
   activeSeg = nullptr;
   strcpy(lastFilename, "/");  // reset filename
   gifWidth = gifHeight = 0;   // reset dimensions
+  clearTree3DGifMap();
   DEBUG_PRINTLN(F("Image playback ended"));
 }
 

@@ -987,11 +987,13 @@ function toggleTree3dEffects() {
 	applyTree3DUI();
 }
 
+function isTree3dNativeFx(id) {
+	return id === 0 || id === 53 || id === 122 || (id >= tree3dFirst && id < tree3dFirst + tree3dCount);
+}
+
 function applyTree3DUI() {
 	const hideEl = (id, h) => { const el = gId(id); if (el) el.classList.toggle('hide', !!h); };
-	hideEl('btnPixelForge', isTree3D);
 	hideEl('buttonSync', isTree3D);
-	hideEl('buttonSr', isTree3D);
 	hideEl('filters', isTree3D && tree3dOnly);
 	hideEl('tree3dFxBar', !isTree3D);
 	if (isTree3D) {
@@ -1012,7 +1014,7 @@ function applyTree3DUI() {
 			return;
 		}
 		const id = parseInt(item.dataset.id, 10);
-		const keep = id === 0 || (id >= tree3dFirst && id < tree3dFirst + tree3dCount) || item.classList.contains('selected');
+		const keep = isTree3dNativeFx(id) || item.classList.contains('selected');
 		item.style.display = keep ? '' : 'none';
 	});
 	size();
@@ -1654,9 +1656,14 @@ function readState(s,command=false)
 }
 
 function renderTextOptions(seg) {
-	const visible = seg.fx === 122 && seg.tx !== undefined;
+	const isTextFx = seg.fx === 122 || (isTree3D && seg.fx === (tree3dFirst + 16));
+	const visible = isTextFx && seg.tx !== undefined;
 	gId('txOptions').classList.toggle('hide', !visible);
+	const gBox = gId('gifQuickBox');
+	if (gBox) gBox.classList.toggle('hide', seg.fx !== 53);
 	if (!visible) return;
+	const inp = gId('txText');
+	if (inp && document.activeElement !== inp) inp.value = seg.n || '';
 	const tx = seg.tx || 0, mode = tx >> 3 & 7;
 	gId('txFont').value = tx & 7;
 	gId('txFont').disabled = !!seg.o2;
@@ -1669,7 +1676,8 @@ function renderTextOptions(seg) {
 }
 function sendTextOption(part) {
 	let seg = {};
-	if (part === 'start') seg.txa = parseInt(gId('txStart').value.slice(1),16);
+	if (part === 'text') seg.n = gId('txText').value;
+	else if (part === 'start') seg.txa = parseInt(gId('txStart').value.slice(1),16);
 	else if (part === 'end') seg.txc = parseInt(gId('txEnd').value.slice(1),16);
 	else seg.tx = (Number(gId('txLevel').value) << 6) | (Number(gId('txBg').value) << 3) | Number(gId('txFont').value);
 	requestJson({seg});
@@ -1924,12 +1932,22 @@ function toggleSync()
 
 function toggleLiveview()
 {
-	if (isInfo && isM) toggleInfo();
-	if (isNodes && isM) toggleNodes();
+	if (isInfo && (isM || isTree3D)) toggleInfo();
+	if (isNodes && (isM || isTree3D)) toggleNodes();
 	isLv = !isLv;
 	let wsOn = ws && ws.readyState === WebSocket.OPEN;
 
 	var lvID = "liveview";
+	if (isTree3D) {
+		lvID = "liveview2D";
+		if (isLv) gId('klv2D').innerHTML = `<iframe id="${lvID}" src="about:blank" style="width:100%;height:100%;border:0;"></iframe>`;
+		gId('mlv2D').style.transform = (isLv) ? "translateY(0px)":"translateY(100%)";
+		gId(lvID).style.display = (isLv) ? "block":"none";
+		gId(lvID).src = (isLv) ? getURL("/tree?embed=1"):"about:blank";
+		gId('buttonSr').classList.toggle("active");
+		size();
+		return;
+	}
 	if (isM && wsOn) {
 		lvID += "2D";
 		if (isLv) gId('klv2D').innerHTML = `<iframe id="${lvID}" src="about:blank"></iframe>`;
@@ -3009,7 +3027,7 @@ function search(field, listId = null) {
 	listItems.forEach((listItem, i) => {
 		if (listId !== 'pcont' && i === 0) return;
 		const id = parseInt(listItem.dataset.id, 10);
-		if (only3d && !(id === 0 || (id >= tree3dFirst && id < tree3dFirst + tree3dCount) || listItem.classList.contains("selected"))) {
+		if (only3d && !(isTree3dNativeFx(id) || listItem.classList.contains("selected"))) {
 			listItem.dataset.searchIndex = Number.MAX_SAFE_INTEGER;
 			listItem.style.display = 'none';
 			return;

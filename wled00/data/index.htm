@@ -281,6 +281,9 @@
 				</label>
 			</div>
 			<div id="txOptions" class="hide">
+				<label for="txText">Text:</label>
+				<input id="txText" type="text" maxlength="32" style="width:155px" onkeydown="if(event.key==='Enter'){sendTextOption('text');event.preventDefault();}">
+				<button class="btn btn-xs" type="button" onclick="sendTextOption('text')">OK</button><br>
 				<label for="txFont">Text font</label>
 				<select id="txFont" onchange="sendTextOption('font')">
 					<option value="0">Automatic</option><option value="1">Compact 5×8</option><option value="2">Large 6×10</option><option value="3">Narrow</option><option value="4">Bold 7×10</option>
@@ -294,6 +297,9 @@
 					<span id="txSecond"><label for="txEnd">Background color 2</label> <input type="color" id="txEnd" onchange="sendTextOption('end')"></span><br>
 					<label for="txLevel">Background brightness</label> <input type="range" id="txLevel" min="0" max="255" onchange="sendTextOption('level')">
 				</div>
+			</div>
+			<div id="gifQuickBox" class="hide" style="margin:6px 0;">
+				<button class="btn btn-s" type="button" onclick="window.location.href=getURL('/pixelforge.htm')">Upload / Select GIF</button>
 			</div>
 		</div>
 	</div>
