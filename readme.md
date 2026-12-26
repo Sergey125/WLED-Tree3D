@@ -93,7 +93,7 @@ pio run -e esp32c3_tree3d -t upload --upload-port /dev/cu.usbmodem14101
 
 **ESP8266:**
 ```bash
-esptool.py --port /dev/ttyUSB0 write_flash 0x0 WLED_1.2.2_ESP8266_160_tree3d.bin
+esptool.py --port /dev/ttyUSB0 write_flash 0x0 WLED_1.2.3_ESP8266_160_tree3d.bin
 ```
 
 ### Первичная настройка и подключение к Home Assistant

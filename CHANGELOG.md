@@ -1,5 +1,16 @@
 # Changelog — WLED-Tree3D
 
+## v1.2.3 (2026-12-26)
+
+- **Zero-Tuning Automatic Density & Geometry Adaptation Across ALL 25 3D Effects (`tree3d.h`, `tree3d_effects.h`)**:
+  - `Tree3D::MapStore::analyzeSurface()` now measures real physical LED-to-tree spacing (`densityScale`, `0.85×..2.00×`, exposed in `/api/tree3d/info`) and automatically scales feature widths across **all 25 built-in 3D effects** (`Snow`, `Fireworks`, `Scissors`, `Crystal`, `Fireflies`, `Frost`, `Wave`, `Clouds`, `Hourglass`, `Moon & Comet`, `Year 2027`, `Marquee`, `Spiral`, `Resonance`, `MapTest`, etc.) — wide, lush halos on sparse ~80–120 LED trees, razor-sharp detail on dense 400+ LED trees, with zero manual configuration.
+  - Adapted directional 3D effects (`Year 2027`, `Hourglass`, `Moon & Comet`, `Fireflies`, `Fireworks`, `Marquee`) automatically for `flatMode` front-matrix wraps so animations stay visible on the front face instead of rotating behind an empty back.
+- **Legible 3D Scrolling Text (`fx 122` & `fx 236`) on Sparse & Front-Matrix Trees**:
+  - **Adaptive virtual resolution (`FX.cpp`)**: automatically sizes the marquee buffer to the real LED count and wrap type (`12×7` for sparse ≤150-LED front matrices, `18×8` / `24×10` for denser front matrices; `22×7` / `30×8` / `36×10` for 360° trees) instead of a fixed `32×10` grid that squeezed 5+ letters into ~8 LEDs.
+  - **Smooth sub-pixel bilinear rendering**: added 4× sub-pixel horizontal scrolling with bilinear RGB sampling so thin letter strokes never vanish between irregular tree LEDs and letters glide smoothly instead of jumping.
+  - **Lower wide-cone text band + clean out-of-band background**: moved the text band to `y = 0.06..0.70` (widest part of the tree) and rendered out-of-band tip/base LEDs in clean background color instead of clamping row 0 onto the tip.
+  - Added `+1` extra inter-letter spacing on sparse ≤150-LED trees and enlarged default `3D Marquee` (`fx 236`) glyphs for readability.
+
 ## v1.2.2 (2026-12-26)
 
 - **Automatic Front-Matrix Mode (`flatMode`) for Half-Tree / Corner-Tree Wraps**:

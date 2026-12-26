@@ -345,13 +345,14 @@ void tree3dRegisterRoutes(AsyncWebServer& server) {
     AsyncResponseStream* res = request->beginResponseStream(FPSTR(CONTENT_TYPE_JSON));
     const uint16_t total = strip.getLengthTotal();
     res->printf_P(
-      PSTR("{\"version\":1,\"tree3dEnabled\":%s,\"hasMap\":%s,\"flatMode\":%s,\"count\":%u,\"mapped\":%u,\"interpolated\":%u,"
+      PSTR("{\"version\":1,\"tree3dEnabled\":%s,\"hasMap\":%s,\"flatMode\":%s,\"densityScale\":%.2f,\"count\":%u,\"mapped\":%u,\"interpolated\":%u,"
            "\"views\":%u,\"treeHeightCm\":%u,\"medianErrorPx\":%.2f,\"maxLeds\":%u,"
            "\"stripCount\":%u,\"scanActive\":%s,\"seqActive\":%s,\"pinSet\":%s,\"pinRequired\":%s,"
            "\"treeModeFirst\":%u,\"treeModeCount\":%u}"),
       tree3dIsEnabled() ? "true" : "false",
       tree3dMap.loaded ? "true" : "false",
       tree3dMap.flatMode ? "true" : "false",
+      tree3dMap.effectiveDensityScale(total),
       tree3dMap.loaded ? tree3dMap.header.count : total,
       tree3dMap.loaded ? tree3dMap.header.mappedCount : 0,
       tree3dMap.loaded ? tree3dMap.header.interpCount : 0,

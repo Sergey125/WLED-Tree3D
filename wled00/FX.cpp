@@ -10765,23 +10765,60 @@ static const char _data_FX_MODE_SLOW_TRANSITION[] PROGMEM = "Slow Transition@Tim
 #include "tree3d_effects.h"
 static_assert(FX_MODE_TREE3D_FIRST + Tree3DEffects::Count == MODE_COUNT && MODE_COUNT <= 255, "Check Tree3D effect IDs");
 
-static void renderTree3DCylinderBuffer(const uint32_t* buf, int cols, int rows) {
-  if (!buf || cols <= 0 || rows <= 0) return;
+static inline uint32_t blendRgb4(uint32_t c00, uint32_t c10, uint32_t c01, uint32_t c11, float tx, float ty) {
+  const float w00 = (1.0f - tx) * (1.0f - ty);
+  const float w10 = tx * (1.0f - ty);
+  const float w01 = (1.0f - tx) * ty;
+  const float w11 = tx * ty;
+  const uint8_t r = uint8_t(fminf(255.0f, float((c00 >> 16) & 255u) * w00 + float((c10 >> 16) & 255u) * w10 +
+                                          float((c01 >> 16) & 255u) * w01 + float((c11 >> 16) & 255u) * w11 + 0.5f));
+  const uint8_t g = uint8_t(fminf(255.0f, float((c00 >>  8) & 255u) * w00 + float((c10 >>  8) & 255u) * w10 +
+                                          float((c01 >>  8) & 255u) * w01 + float((c11 >>  8) & 255u) * w11 + 0.5f));
+  const uint8_t b = uint8_t(fminf(255.0f, float( c00        & 255u) * w00 + float( c10        & 255u) * w10 +
+                                          float( c01        & 255u) * w01 + float( c11        & 255u) * w11 + 0.5f));
+  return RGBW32(r, g, b, 0);
+}
+
+static void renderTree3DCylinderBuffer(const uint32_t* buf, int cols, int rows, uint32_t bgOut, float fracX) {
+  if (!buf || cols <= 1 || rows <= 1) return;
   const uint16_t len = SEGLEN;
   const uint16_t start = SEGMENT.start;
   const uint16_t total = strip.getLengthTotal();
+  const bool flat = tree3dMap.flatMode;
+  // Place text band across the widest lower-middle cone body (y = 0.06..0.70) so letters get maximum LED density;
+  // LEDs outside the band stay clean background instead of clamping/smearing row 0 onto the tip.
+  const float yLo = 0.06f;
+  const float yHi = 0.70f;
   for (uint16_t i = 0; i < len; ++i) {
     float px = 0.0f, py = 0.0f, pz = 0.0f;
     bool mapped = true;
     tree3dMap.getCoord(uint16_t(start + i), total, px, py, pz, mapped);
+    if (py < yLo || py > yHi) {
+      SEGMENT.setPixelColor(i, bgOut);
+      continue;
+    }
     const float az = Tree3DEffects::fastAtan2(px, pz);
     const float u = tree3dMap.mapSurfaceU(px, pz, az);
-    const float v = Tree3DEffects::clamp01((0.86f - py) / 0.72f);
-    int cx = int(u * float(cols));
-    if (cx < 0) cx = 0; else if (cx >= cols) cx = cols - 1;
-    int cy = int(v * float(rows - 1) + 0.5f);
-    if (cy < 0) cy = 0; else if (cy >= rows) cy = rows - 1;
-    SEGMENT.setPixelColor(i, buf[cy * cols + cx]);
+    const float v = (yHi - py) / (yHi - yLo);
+    const float fx = u * float(cols - 1) + fracX;
+    const float fy = v * float(rows - 1);
+    int x0 = int(floorf(fx));
+    int y0 = int(floorf(fy));
+    const float tx = fx - float(x0);
+    const float ty = fy - float(y0);
+    int x1 = x0 + 1;
+    if (flat) {
+      if (x0 < 0) x0 = 0; else if (x0 >= cols) x0 = cols - 1;
+      if (x1 < 0) x1 = 0; else if (x1 >= cols) x1 = cols - 1;
+    } else {
+      x0 = ((x0 % cols) + cols) % cols;
+      x1 = ((x1 % cols) + cols) % cols;
+    }
+    if (y0 < 0) y0 = 0; else if (y0 >= rows) y0 = rows - 1;
+    int y1 = (y0 + 1 < rows) ? (y0 + 1) : (rows - 1);
+    const uint32_t c = blendRgb4(buf[y0 * cols + x0], buf[y0 * cols + x1],
+                                 buf[y1 * cols + x0], buf[y1 * cols + x1], tx, ty);
+    SEGMENT.setPixelColor(i, c);
   }
 }
 
@@ -10805,9 +10842,23 @@ static uint8_t selectTextFont(const char* text, int rows, bool useCustomFont, ui
 
 void mode_2Dscrollingtext(void) {
   FontManager fontManager(&SEGMENT);
-  constexpr int cols = 32;
-  constexpr int rows = 10;
-  static uint32_t s_treeTextBuf[cols * rows];
+  constexpr int MAX_COLS = 36;
+  constexpr int MAX_ROWS = 10;
+  static uint32_t s_treeTextBuf[MAX_COLS * MAX_ROWS];
+
+  // Adapt virtual marquee resolution to real LED count & wrap type (front-matrix vs 360° cone)
+  // so sparse 80-150 LED trees display 1-2 big legible letters instead of 5 unreadable dots.
+  const uint16_t totalLeds = strip.getLengthTotal();
+  int cols, rows;
+  if (tree3dMap.flatMode) {
+    if (totalLeds <= 150)      { cols = 12; rows = 7; }
+    else if (totalLeds <= 300) { cols = 18; rows = 8; }
+    else                       { cols = 24; rows = 10; }
+  } else {
+    if (totalLeds <= 150)      { cols = 22; rows = 7; }
+    else if (totalLeds <= 300) { cols = 30; rows = 8; }
+    else                       { cols = 36; rows = 10; }
+  }
 
   // generate time/date if there are any # tokens or no segment name set
   char text[WLED_MAX_SEGNAME_LEN+1] = {'\0'};
@@ -10884,7 +10935,7 @@ void mode_2Dscrollingtext(void) {
   if (!fontManager.loadFont(fontNum, text, useCustomFont)) return;
 
   uint8_t fontHeight = fontManager.getFontHeight();
-  uint8_t letterSpacing = isRotated ? 1 : fontManager.getFontSpacing();
+  uint8_t letterSpacing = uint8_t((isRotated ? 1 : fontManager.getFontSpacing()) + (totalLeds <= 150 ? 1 : 0));
   int totalTextWidth = 0;
   int idx = 0;
   const int numberOfChars = utf8_strlen(text);
@@ -10904,20 +10955,28 @@ void mode_2Dscrollingtext(void) {
     else if (SEGMENT.intensity == 0) yoffset = rows - (2 * frac * rows) / speed;
   }
 
+  // Smooth quarter-column sub-pixel scrolling (4 sub-steps per column) scaled to column width for steady visual speed!
+  constexpr uint32_t SUB_STEPS = 4u;
+  const uint32_t spanSub = uint32_t(totalTextWidth + cols) * SUB_STEPS;
   if (SEGENV.step < strip.now) {
     if (totalTextWidth > cols) {
       if (SEGMENT.check3) {
-        if (SEGENV.aux0 == 0) SEGENV.aux0 = totalTextWidth + cols - 1;
+        if (SEGENV.aux0 == 0 || SEGENV.aux0 >= spanSub) SEGENV.aux0 = spanSub - 1u;
         else --SEGENV.aux0;
       } else {
-        ++SEGENV.aux0 %= totalTextWidth + cols;
+        ++SEGENV.aux0 %= spanSub;
       }
     } else {
-      SEGENV.aux0 = (cols + totalTextWidth) / 2;
+      SEGENV.aux0 = uint32_t((cols + totalTextWidth) / 2) * SUB_STEPS;
     }
     ++SEGENV.aux1 &= 0xFF;
-    SEGENV.step = strip.now + map(SEGMENT.speed, 0, 255, 250, 50);
+    uint32_t colMs = uint32_t(map(SEGMENT.speed, 0, 255, 320, 60)) * 24u / uint32_t(cols);
+    if (colMs < 72u) colMs = 72u;
+    if (colMs > 640u) colMs = 640u;
+    SEGENV.step = strip.now + (colMs / SUB_STEPS);
   }
+  const int baseShift = int(SEGENV.aux0 / SUB_STEPS);
+  const float fracX = (totalTextWidth > cols) ? (float(SEGENV.aux0 % SUB_STEPS) / float(SUB_STEPS)) : 0.0f;
 
   const uint32_t a = SEGMENT.textBgStart, b = SEGMENT.textBgEnd;
   if (appearance.legacy()) {
@@ -10933,6 +10992,7 @@ void mode_2Dscrollingtext(void) {
         s_treeTextBuf[y * cols + x] = appearance.mode() == 2 ? line : appearance.pixel(a, b, x, y, cols, rows, strip.now);
     }
   }
+  const uint32_t bgOut = s_treeTextBuf[0];
 
   uint32_t col1 = SEGMENT.color_from_palette(SEGENV.aux1, false, PALETTE_SOLID_WRAP, 0);
   uint32_t col2 = BLACK;
@@ -10952,7 +11012,7 @@ void mode_2Dscrollingtext(void) {
     int unrotatedWidth = fontManager.getGlyphWidth(unicode);
     int glyphWidth  = isRotated ? fontHeight     : unrotatedWidth;
     int glyphHeight = isRotated ? unrotatedWidth : fontHeight;
-    int drawX = int(cols) - int(SEGENV.aux0) + currentXOffset;
+    int drawX = int(cols) - baseShift + currentXOffset;
     if (drawX >= cols) break;
     int advance = glyphWidth + letterSpacing;
     if (drawX + advance < 0) {
@@ -10963,7 +11023,7 @@ void mode_2Dscrollingtext(void) {
     fontManager.drawCharacterToBuffer(unicode, drawX, drawY, col1, col2, rotate, s_treeTextBuf, cols, rows);
     currentXOffset += advance;
   }
-  renderTree3DCylinderBuffer(s_treeTextBuf, cols, rows);
+  renderTree3DCylinderBuffer(s_treeTextBuf, cols, rows, bgOut, fracX);
 }
 static const char _data_FX_MODE_2DSCROLLTEXT[] PROGMEM = "Scrolling Text@!,Y Offset,Trail,Font size,Rotate,Gradient,Custom Font,Reverse;!,!,Gradient;!;12;ix=128,c1=0,rev=0,mi=0,rY=0,mY=0";
 

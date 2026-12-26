@@ -85,6 +85,7 @@ public:
   bool flatMode = false;
   float flatMinX = -0.35f;
   float flatMaxX =  0.35f;
+  float densityScale = 1.0f; // >1.0 widens features on sparse trees (~80-120 LEDs), <1.0 sharpens dense trees (400+)
   uint32_t revision = 0;
 
   void clear() {
@@ -95,6 +96,7 @@ public:
     flatMode = false;
     flatMinX = -0.35f;
     flatMaxX =  0.35f;
+    densityScale = 1.0f;
     revision++;
   }
 
@@ -102,18 +104,35 @@ public:
     flatMode = false;
     flatMinX = -0.35f;
     flatMaxX =  0.35f;
+    densityScale = 1.0f;
     if (!loaded || points.size() < 12) return;
     float mx = 0.0f, mz = 0.0f;
     float minX = 1e9f, maxX = -1e9f;
     uint16_t nLo = 0;
+    float stepSum = 0.0f;
+    uint16_t stepCnt = 0;
+    bool havePrev = false;
+    float pxPrev = 0.0f, pyPrev = 0.0f, pzPrev = 0.0f;
     for (const Point& p : points) {
-      if (!(p.flags & FLAG_MAPPED)) continue;
+      if (!(p.flags & FLAG_MAPPED)) { havePrev = false; continue; }
       const float x = float(p.x) * INV_COORD_SCALE;
       const float y = float(p.y) * INV_COORD_SCALE;
       const float z = float(p.z) * INV_COORD_SCALE;
+      if (havePrev) {
+        const float d = sqrtf((x - pxPrev) * (x - pxPrev) + (y - pyPrev) * (y - pyPrev) + (z - pzPrev) * (z - pzPrev));
+        if (d > 0.005f && d < 0.30f) { stepSum += d; stepCnt++; }
+      }
+      pxPrev = x; pyPrev = y; pzPrev = z; havePrev = true;
       if (x < minX) minX = x;
       if (x > maxX) maxX = x;
       if (y < 0.78f) { mx += x; mz += z; nLo++; }
+    }
+    if (stepCnt >= 6) {
+      const float avgStep = stepSum / float(stepCnt);
+      float sc = avgStep / 0.055f;
+      if (sc < 0.85f) sc = 0.85f;
+      else if (sc > 2.00f) sc = 2.00f;
+      densityScale = sc;
     }
     if (nLo < 12 || maxX <= minX + 0.05f) return;
     mx /= float(nLo);
@@ -147,6 +166,15 @@ public:
       flatMinX = minX - pad;
       flatMaxX = maxX + pad;
     }
+  }
+
+  inline float effectiveDensityScale(uint16_t totalCount) const {
+    if (loaded) return densityScale;
+    const float n = totalCount >= 20u ? float(totalCount) : 100.0f;
+    float sc = sqrtf(300.0f / n);
+    if (sc < 0.85f) sc = 0.85f;
+    else if (sc > 2.00f) sc = 2.00f;
+    return sc;
   }
 
   inline float mapSurfaceU(float x, float /*z*/, float azRad) const {

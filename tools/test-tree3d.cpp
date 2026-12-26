@@ -101,10 +101,18 @@ static void testBinaryCodec() {
     Tree3D::MapStore fstore;
     assert(fstore.loadBinary(fbin.data(), fbin.size()));
     assert(fstore.flatMode);
+    assert(fstore.densityScale > 1.15f); // sparse 80-LED matrix auto-boosts feature width
     const float uLeft = fstore.mapSurfaceU(-0.34f, 0.14f, 0.0f);
     const float uMid  = fstore.mapSurfaceU( 0.00f, 0.18f, 0.0f);
     const float uRight= fstore.mapSurfaceU( 0.34f, 0.14f, 0.0f);
     assert(uLeft < 0.15f && uMid > 0.42f && uMid < 0.58f && uRight > 0.85f);
+    // Also verify all 25 effects render cleanly on flatMode sparse matrix without NaN/UB
+    for (uint8_t s = 0; s < Tree3DEffects::Count; ++s) {
+      uint32_t nonZero = 0;
+      Tree3DEffects::render(fstore, M, 4500u, 128u, 128u, Tree3DEffects::Scene(s),
+        [&](uint16_t, uint32_t col) { if (col) nonZero++; }, 0, M);
+      assert(nonZero > 0);
+    }
   }
 
   // Round-trip serialization

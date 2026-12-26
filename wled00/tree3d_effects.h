@@ -120,11 +120,13 @@ inline bool marqueeBit(int row, int col) {
 }
 
 inline uint32_t pixel(Scene scene, uint16_t idx, float x, float y, float z, bool mapped,
-                      float seconds, uint8_t intensity) {
+                      float seconds, uint8_t intensity, float densityScale = 1.0f, bool flatMode = false) {
   constexpr uint32_t C_NAVY = 0x070b19, C_AMBER = 0xffa52f, C_TEAL = 0x1de4dd;
   constexpr uint32_t C_PURPLE = 0xe63aff, C_ICE = 0x609cff, C_WHITE = 0xfff6df;
 
   const float inten = float(intensity) / 255.0f;
+  const float ds = densityScale < 0.80f ? 0.80f : (densityScale > 2.00f ? 2.00f : densityScale);
+  const float dsMild = ds < 0.85f ? 0.85f : (ds > 1.35f ? 1.35f : ds);
   const float az = fastAtan2(x, z);       // +Z faces reference camera, increasing moves right
   const float theta = fastAtan2(z, x);
   const float radius = sqrtf(x * x + z * z);
@@ -135,18 +137,19 @@ inline uint32_t pixel(Scene scene, uint16_t idx, float x, float y, float z, bool
     if (!mapped) return 0xff0000;
     const float cycle = fmodf(seconds * 0.45f, 3.0f);
     float r = 14.0f, g = 18.0f, b = 32.0f;
+    const float pw = 0.055f * ds;
     if (cycle < 1.0f) {
       const float plane = -0.38f + 0.76f * cycle;
       const float d = x - plane;
-      screenAdd(0xff2828, gaussian(d * d, 0.055f), r, g, b);
+      screenAdd(0xff2828, gaussian(d * d, pw), r, g, b);
     } else if (cycle < 2.0f) {
       const float plane = cycle - 1.0f;
       const float d = y - plane;
-      screenAdd(0x28ff58, gaussian(d * d, 0.055f), r, g, b);
+      screenAdd(0x28ff58, gaussian(d * d, pw), r, g, b);
     } else {
       const float plane = -0.38f + 0.76f * (cycle - 2.0f);
       const float d = z - plane;
-      screenAdd(0x3898ff, gaussian(d * d, 0.055f), r, g, b);
+      screenAdd(0x3898ff, gaussian(d * d, pw), r, g, b);
     }
     return rgb(r, g, b);
   }
@@ -157,13 +160,13 @@ inline uint32_t pixel(Scene scene, uint16_t idx, float x, float y, float z, bool
       const float angle = theta + y * PI_F * turns - seconds * 2.8f;
       const float c = 0.5f + 0.5f * WLED_FX_COS(angle);
       const float c2 = c * c;
-      const float light = c2 * c2 * c; // c^5
+      const float light = ds > 1.35f ? (c2 * c) : (c2 * c2 * c); // wider ribbon on sparse trees
       return mixRgb(0x041910, 0xffaa2d, light);
     }
 
     case Wave: {
       const float height = fmodf(seconds * 0.34f, 1.35f) - 0.18f;
-      const float w = 0.055f + 0.085f * inten;
+      const float w = (0.055f + 0.085f * inten) * dsMild;
       const float d = y - height;
       const float band = gaussian(d * d, w);
       return mixRgb(0x060924, 0x46ebff, band);
@@ -172,7 +175,7 @@ inline uint32_t pixel(Scene scene, uint16_t idx, float x, float y, float z, bool
     case Snow: {
       const float sheet = fmodf(y + 0.22f * WLED_FX_SIN(theta * 3.0f) + seconds * 0.38f + 10.0f, 0.64f);
       const float d = sheet - 0.32f - 0.36f * (phase - 0.5f);
-      const float flakes = gaussian(d * d, 0.026f + 0.022f * inten);
+      const float flakes = gaussian(d * d, (0.026f + 0.022f * inten) * ds);
       const float sp = 0.5f + 0.5f * WLED_FX_SIN(seconds * 3.0f + phase * 54.0f);
       return mixRgb(0x030a19, 0xcde6ff, flakes * sp * sp);
     }
@@ -222,8 +225,9 @@ inline uint32_t pixel(Scene scene, uint16_t idx, float x, float y, float z, bool
       const float slant = 0.60f + 0.20f * WLED_FX_COS(0.34f * seconds);
       const float da = (y - 0.50f - slant * x + 0.38f * z - sweep) / 1.28f;
       const float db = (y - 0.50f + slant * z + 0.20f * x - alt) / 1.28f;
-      const float cyan = gaussian(da * da, 0.068f);
-      const float mag = gaussian(db * db, 0.068f);
+      const float sw = 0.068f * ds;
+      const float cyan = gaussian(da * da, sw);
+      const float mag = gaussian(db * db, sw);
       screenAdd(C_TEAL, cyan, r, g, b);
       screenAdd(C_PURPLE, mag, r, g, b);
       screenAdd(C_WHITE, cyan < mag ? cyan : mag, r, g, b);
@@ -240,7 +244,7 @@ inline uint32_t pixel(Scene scene, uint16_t idx, float x, float y, float z, bool
       const float at = clamp01((vx * lx + vy * ly + vz * lz) / (l2 > 0.0001f ? l2 : 0.0001f));
       const float dx = vx - at * lx, dy = vy - at * ly, dz = vz - at * lz;
       const float dist = sqrtf(dx * dx + dy * dy + dz * dz);
-      const float outside = smoothstep01((dist - (0.11f + 0.07f * inten)) / 0.09f);
+      const float outside = smoothstep01((dist - (0.11f + 0.07f * inten)) / (0.09f * dsMild));
       return mixRgb(0x101b5d, 0xffbc62, outside * (0.72f + 0.28f * clamp01(x + 0.50f)));
     }
 
@@ -261,7 +265,7 @@ inline uint32_t pixel(Scene scene, uint16_t idx, float x, float y, float z, bool
       const float pulse = 0.5f + 0.5f * WLED_FX_SIN(1.6f * seconds);
       const float beat = pulse * pulse * inten;
       const float edge = shape - (0.29f + 0.032f * WLED_FX_SIN(1.05f * seconds) - 0.065f * beat);
-      const float level = gaussian(edge * edge, 0.062f);
+      const float level = gaussian(edge * edge, 0.062f * ds);
       screenAdd(C_TEAL, level * (1.0f - beat), r, g, b);
       screenAdd(C_AMBER, level * beat, r, g, b);
       return rgb(r, g, b);
@@ -274,7 +278,7 @@ inline uint32_t pixel(Scene scene, uint16_t idx, float x, float y, float z, bool
       const float sway = 0.12f * WLED_FX_SIN(ph);
       const float d1 = (x - sway) * (x - sway) + (y - 0.54f - sway * 0.35f) * (y - 0.54f - sway * 0.35f) + (z - span) * (z - span);
       const float d2 = (x + sway) * (x + sway) + (y - 0.48f + sway * 0.35f) * (y - 0.48f + sway * 0.35f) + (z + span) * (z + span);
-      const float width = 0.15f + 0.055f * inten;
+      const float width = (0.15f + 0.055f * inten) * dsMild;
       const float cyan = gaussian(d1, width);
       const float gold = gaussian(d2, width);
       screenAdd(C_TEAL, cyan * 0.87f, r, g, b);
@@ -291,39 +295,40 @@ inline uint32_t pixel(Scene scene, uint16_t idx, float x, float y, float z, bool
       const float topBottom = fabsf(y - 0.50f);
       const float width = 0.030f + 0.67f * topBottom;
       const float face = 1.0f - smoothstep01((topBottom - 0.29f) / 0.06f);
-      const float frontShape = 1.0f - smoothstep01((fabsf(x - 0.14f * (y - 0.5f)) - width) / 0.050f);
-      const float backShape = 1.0f - smoothstep01((fabsf(x + 0.14f * (y - 0.5f)) - width) / 0.050f);
-      const float front = face * frontShape * smoothstep01((z + 0.015f) / 0.11f);
-      const float back = face * backShape * smoothstep01((-z + 0.015f) / 0.11f);
+      const float edgeW = 0.050f * ds;
+      const float frontShape = 1.0f - smoothstep01((fabsf(x - 0.14f * (y - 0.5f)) - width) / edgeW);
+      const float backShape = 1.0f - smoothstep01((fabsf(x + 0.14f * (y - 0.5f)) - width) / edgeW);
+      const float front = face * frontShape * (flatMode ? 1.0f : smoothstep01((z + 0.015f) / 0.11f));
+      const float back = face * backShape * (flatMode ? 0.0f : smoothstep01((-z + 0.015f) / 0.11f));
       const float echo = 0.70f + 0.30f * WLED_FX_SIN(1.8f * (seconds - 0.22f));
-      screenAdd(C_AMBER, front * (1.0f - frontFlip) + back * echo * backFlip, r, g, b);
-      screenAdd(C_ICE, back * echo * (1.0f - backFlip) + front * frontFlip, r, g, b);
+      screenAdd(C_AMBER, front * (1.0f - frontFlip) + (flatMode ? front * echo * frontFlip : back * echo * backFlip), r, g, b);
+      screenAdd(C_ICE, (flatMode ? front * frontFlip : back * echo * (1.0f - backFlip) + front * frontFlip), r, g, b);
       return rgb(r, g, b);
     }
 
     case MoonComet: {
       float r = 7.0f, g = 11.0f, b = 25.0f;
-      // Rotate whole sky scene slowly so both front & back viewers enjoy moon + comet
-      const float rot = seconds * 0.22f * (0.3f + 0.7f * inten);
+      // Rotate whole sky scene slowly on 360° trees; keep front-facing gentle sway on flat front matrices!
+      const float rot = flatMode ? (0.35f * WLED_FX_SIN(seconds * 0.45f)) : (seconds * 0.22f * (0.3f + 0.7f * inten));
       const float cr = WLED_FX_COS(rot), sr = WLED_FX_SIN(rot);
       const float rx = x * cr - z * sr;
       const float rz = x * sr + z * cr;
       const float cy = y - 0.54f;
       const float outer = sqrtf((rx + 0.04f) * (rx + 0.04f) + cy * cy);
       const float inner = sqrtf((rx - 0.055f) * (rx - 0.055f) + (cy - 0.034f) * (cy - 0.034f));
-      const float moon = (1.0f - smoothstep01((outer - 0.234f) / 0.050f))
-                       * smoothstep01((inner - 0.120f) / 0.058f)
-                       * smoothstep01((rz + 0.011f) / 0.091f);
+      const float moon = (1.0f - smoothstep01((outer - 0.234f) / (0.050f * dsMild)))
+                       * smoothstep01((inner - 0.120f) / (0.058f * dsMild))
+                       * (flatMode ? 1.0f : smoothstep01((rz + 0.011f) / 0.091f));
       const float cz = rz + 0.14f;
       const float tailPos = clamp01(cz / 0.39f);
       const float tailY = 0.65f - 0.41f * tailPos + 0.13f * tailPos * tailPos;
-      const float tailW = 0.076f - 0.035f * tailPos;
+      const float tailW = (0.076f - 0.035f * tailPos) * dsMild;
       const float nz = cz < 0.0f ? -cz : 0.0f;
       const float pz = cz > 0.39f ? (cz - 0.39f) : 0.0f;
       const float tDist = (y - tailY) * (y - tailY) + nz * nz + pz * pz;
       const float tail = gaussian(tDist, tailW) * (1.0f - 0.68f * tailPos);
-      const float head = gaussian((y - 0.65f) * (y - 0.65f) + cz * cz, 0.094f);
-      const float comet = (head > tail ? head : tail) * smoothstep01((rx + 0.011f) / 0.091f);
+      const float head = gaussian((y - 0.65f) * (y - 0.65f) + cz * cz, 0.094f * dsMild);
+      const float comet = (head > tail ? head : tail) * (flatMode ? 1.0f : smoothstep01((rx + 0.011f) / 0.091f));
       screenAdd(C_AMBER, moon * (0.82f + 0.18f * WLED_FX_SIN(seconds)), r, g, b);
       screenAdd(C_TEAL, comet * 0.92f, r, g, b);
       return rgb(r, g, b);
@@ -338,7 +343,7 @@ inline uint32_t pixel(Scene scene, uint16_t idx, float x, float y, float z, bool
       const float reveal = smoothstep01((dist + 0.035f) / 0.095f);
       const float fade = 1.0f - smoothstep01((growth - 0.86f) / 0.14f);
       screenAdd(C_ICE, reveal * fade * 0.58f, r, g, b);
-      screenAdd(C_WHITE, gaussian(dist * dist, 0.048f) * fade * 0.85f, r, g, b);
+      screenAdd(C_WHITE, gaussian(dist * dist, 0.048f * ds) * fade * 0.85f, r, g, b);
       return rgb(r, g, b);
     }
 
@@ -348,26 +353,27 @@ inline uint32_t pixel(Scene scene, uint16_t idx, float x, float y, float z, bool
       float fa = 0.0f, fb = 0.0f;
       float ax0 = 0.0f, ay0 = 0.0f, az0 = 0.0f;
       float bx0 = 0.0f, by0 = 0.0f, bz0 = 0.0f;
+      const float fw = 0.085f * ds;
       for (int k = 0; k < 5; ++k) {
         const float decay = fastExpNeg(0.45f * float(k));
         const float pa = TAU_F * (flyPhase - 0.022f * float(k));
         const float pb = TAU_F * (0.5f - flyPhase + 0.022f * float(k));
         const float ax = 0.25f * WLED_FX_SIN(pa);
         const float ay = 0.50f + 0.24f * WLED_FX_SIN(2.0f * pa);
-        const float az1 = 0.25f * WLED_FX_COS(pa);
+        const float az1 = flatMode ? (0.14f + 0.10f * WLED_FX_COS(pa)) : (0.25f * WLED_FX_COS(pa));
         const float bx = 0.25f * WLED_FX_SIN(pb);
         const float by = 0.50f + 0.24f * WLED_FX_SIN(2.0f * pb);
-        const float bz1 = 0.25f * WLED_FX_COS(pb);
+        const float bz1 = flatMode ? (0.14f + 0.10f * WLED_FX_COS(pb)) : (0.25f * WLED_FX_COS(pb));
         if (k == 0) { ax0 = ax; ay0 = ay; az0 = az1; bx0 = bx; by0 = by; bz0 = bz1; }
         const float da2 = (x - ax) * (x - ax) + (y - ay) * (y - ay) + (z - az1) * (z - az1);
         const float db2 = (x - bx) * (x - bx) + (y - by) * (y - by) + (z - bz1) * (z - bz1);
-        const float ga = decay * gaussian(da2, 0.085f);
-        const float gb = decay * gaussian(db2, 0.085f);
+        const float ga = decay * gaussian(da2, fw);
+        const float gb = decay * gaussian(db2, fw);
         if (ga > fa) fa = ga;
         if (gb > fb) fb = gb;
       }
       const float sep2 = (ax0 - bx0) * (ax0 - bx0) + (ay0 - by0) * (ay0 - by0) + (az0 - bz0) * (az0 - bz0);
-      const float collision = gaussian(sep2, 0.085f);
+      const float collision = gaussian(sep2, fw);
       const bool exchanged = wrap01(flyPhase + 0.25f) >= 0.5f;
       screenAdd(exchanged ? C_TEAL : C_AMBER, fa, r, g, b);
       screenAdd(exchanged ? C_AMBER : C_TEAL, fb, r, g, b);
@@ -376,57 +382,71 @@ inline uint32_t pixel(Scene scene, uint16_t idx, float x, float y, float z, bool
     }
 
     case Year2027: {
-      // Crisp "2027" wrapped cylindrically around the tree, slowly rotating so all sides read it!
+      // Crisp "2027": scrolls across front face on flat matrices, rotates around 360° cylinder on full trees!
+      if (flatMode) {
+        const float cellW = 0.085f * dsMild, cellH = 0.105f;
+        const float rightEdge = 0.36f;
+        const float travel = 2.0f * rightEdge + cellW * 16.0f;
+        const float left = rightEdge - fmodf(seconds * 0.20f, travel);
+        const int row = int(floorf((0.64f - y) / cellH));
+        const int gCol = int(floorf((x - left) / cellW));
+        const int digit = gCol / 4;
+        const int col = gCol % 4;
+        if (gCol >= 0 && digit < 4 && col < 3 && year2027Bit(digit, row, col)) {
+          return mixRgb(0xffe066, 0xffffff, 0.5f + 0.5f * WLED_FX_SIN(seconds * 2.5f + float(digit)));
+        }
+        return 0x050a18;
+      }
       const float pitch = 4.4f;
       const float circumference = 4.0f * pitch;
       const float turn = (az + 2.59f - seconds * 0.45f) / TAU_F;
       const float pos = fmodf(fmodf(turn * circumference + 1.5f, circumference) + circumference, circumference);
       const int digit = int(pos / pitch);
       const int col = int(fmodf(pos, pitch));
-      const int row = int(floorf((0.62f - y) / 0.087f));
-      if (radius >= 0.065f && year2027Bit(digit, row, col)) {
+      const int row = int(floorf((0.64f - y) / 0.095f));
+      if (radius >= 0.055f && year2027Bit(digit, row, col)) {
         return mixRgb(0xffe066, 0xffffff, 0.5f + 0.5f * WLED_FX_SIN(seconds * 2.5f + float(digit)));
       }
       return 0x050a18;
     }
 
     case Marquee: {
-      const float cellW = 0.048f, cellH = 0.064f, rightEdge = 0.34f;
+      const float cellW = 0.058f * dsMild, cellH = 0.085f * dsMild, rightEdge = 0.36f;
       const float travel = 2.0f * rightEdge + cellW * 12.0f;
-      const float left = rightEdge - fmodf(seconds * 0.24f, travel);
-      if (z < -0.05f || fabsf(x) > rightEdge) return 0x050a16;
-      const int row = int(floorf((0.68f - y) / cellH));
+      const float left = rightEdge - fmodf(seconds * 0.22f, travel);
+      if ((!flatMode && z < -0.14f) || fabsf(x) > rightEdge) return 0x050a16;
+      const int row = int(floorf((0.64f - y) / cellH));
       const int col = int(floorf((x - left) / cellW));
       if (marqueeBit(row, col)) return 0xffe3a8;
       return 0x050a16;
     }
 
     case Fireworks: {
-      // 3 staggered 3D spherical firework shells exploding inside the tree volume!
+      // 3 staggered 3D spherical firework shells exploding inside the tree volume (auto-scaled for sparse LEDs!)
       float r = 4.0f, g = 8.0f, b = 20.0f;
+      const float rw = 0.055f * ds;
       for (int k = 0; k < 3; ++k) {
         const float ph = seconds * 0.52f + float(k) * 0.3333f;
         const uint32_t cyc = uint32_t(floorf(ph));
         const float age = ph - float(cyc);
         const uint32_t h = hash32(cyc * 97u + uint32_t(k) * 193u + 11u);
-        const float ang = float(h & 255u) / 256.0f * TAU_F;
-        const float cy = 0.32f + float((h >> 8) & 255u) / 256.0f * 0.50f;
+        const float ang = flatMode ? ((float(h & 255u) / 256.0f - 0.5f) * 2.2f) : (float(h & 255u) / 256.0f * TAU_F);
+        const float cy = 0.30f + float((h >> 8) & 255u) / 256.0f * 0.46f;
         const float rad = (0.30f * (1.0f - 0.72f * cy)) * (0.45f + 0.55f * (float((h >> 16) & 63u) / 63.0f));
         const float cx = rad * WLED_FX_SIN(ang);
-        const float cz = rad * WLED_FX_COS(ang);
+        const float cz = flatMode ? (0.14f + 0.08f * WLED_FX_COS(ang)) : (rad * WLED_FX_COS(ang));
         const uint32_t col = stripeColor(int(cyc + uint32_t(k) * 2u));
         if (age < 0.24f) {
-          // Rising rocket
           const float ry = cy * (age / 0.24f);
           const float d2 = (x - cx) * (x - cx) + (y - ry) * (y - ry) + (z - cz) * (z - cz);
-          screenAdd(0xffe070, gaussian(d2, 0.055f), r, g, b);
+          screenAdd(0xffe070, gaussian(d2, rw), r, g, b);
         } else {
-          const float bAge = (age - 0.24f) / 0.76f; // 0..1
+          const float bAge = (age - 0.24f) / 0.76f;
           const float grav = 0.14f * bAge * bAge;
           const float dx = x - cx, dy = y - (cy - grav), dz = z - cz;
           const float dist = sqrtf(dx * dx + dy * dy + dz * dz);
           const float shellR = bAge * (0.28f + 0.18f * inten);
-          const float ring = gaussian((dist - shellR) * (dist - shellR), 0.055f);
+          const float ring = gaussian((dist - shellR) * (dist - shellR), rw);
           const float fade = 1.0f - bAge * bAge;
           const float tw = (bAge > 0.55f && ((hash32(uint32_t(idx) + uint32_t(seconds * 14.0f)) & 1u) != 0u)) ? 0.45f : 1.0f;
           screenAdd(bAge < 0.12f ? C_WHITE : col, ring * fade * tw, r, g, b);
@@ -447,7 +467,7 @@ inline uint32_t pixel(Scene scene, uint16_t idx, float x, float y, float z, bool
       const float frontBack = smoothstep01((fabsf(rz) - 0.11f) / 0.15f) * (1.0f - 0.30f * fabsf(y - 0.5f));
       const float d1 = (rx - 0.19f) * (rx - 0.19f) + (y - 0.33f) * (y - 0.33f) + (rz + 0.02f) * (rz + 0.02f);
       const float d2 = (rx + 0.19f) * (rx + 0.19f) + (y - 0.67f) * (y - 0.67f) + (rz - 0.02f) * (rz - 0.02f);
-      const float diag = gaussian(d1 < d2 ? d1 : d2, 0.16f);
+      const float diag = gaussian(d1 < d2 ? d1 : d2, 0.16f * dsMild);
       const float rim = 0.31f * (1.0f - 0.63f * y);
       const float tips = smoothstep01((radius - (rim > 0.055f ? rim : 0.055f)) / 0.075f);
       screenAdd(0xfd3554, frontBack * low, r, g, b);
@@ -624,12 +644,14 @@ void render(const Tree3D::MapStore& map, uint16_t count, uint32_t nowMs,
   const uint16_t total = totalCount ? totalCount : uint16_t(startOffset + count);
   const float rate = 0.25f + (float(speed) / 128.0f) * 0.75f;
   const float seconds = float((uint64_t(nowMs) * uint32_t(rate * 1024.0f)) >> 10) * 0.001f;
+  const float dScale = map.effectiveDensityScale(total);
+  const bool isFlat = map.flatMode;
   for (uint16_t i = 0; i < count; ++i) {
     const uint16_t physIdx = uint16_t(startOffset + i);
     float x = 0.0f, y = 0.0f, z = 0.0f;
     bool mapped = true;
     map.getCoord(physIdx, total, x, y, z, mapped);
-    emit(i, pixel(scene, physIdx, x, y, z, mapped, seconds, intensity));
+    emit(i, pixel(scene, physIdx, x, y, z, mapped, seconds, intensity, dScale, isFlat));
   }
 }
 
