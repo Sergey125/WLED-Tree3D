@@ -106,6 +106,12 @@ static void testBinaryCodec() {
     const float uMid  = fstore.mapSurfaceU( 0.00f, 0.18f, 0.0f);
     const float uRight= fstore.mapSurfaceU( 0.34f, 0.14f, 0.0f);
     assert(uLeft < 0.15f && uMid > 0.42f && uMid < 0.58f && uRight > 0.85f);
+    // Verify cone-fitted mapTextU spans full [0..1] on BOTH wide base AND narrow upper rows
+    const float uBotL = fstore.mapTextU(-0.33f, 0.08f, 0.14f, 0.0f);
+    const float uBotR = fstore.mapTextU( 0.33f, 0.08f, 0.14f, 0.0f);
+    const float uTopL = fstore.mapTextU(-0.18f, 0.65f, 0.14f, 0.0f);
+    const float uTopR = fstore.mapTextU( 0.18f, 0.65f, 0.14f, 0.0f);
+    assert(uBotL < 0.12f && uBotR > 0.88f && uTopL < 0.15f && uTopR > 0.85f);
     // Also verify all 25 effects render cleanly on flatMode sparse matrix without NaN/UB
     for (uint8_t s = 0; s < Tree3DEffects::Count; ++s) {
       uint32_t nonZero = 0;

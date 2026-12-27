@@ -1,5 +1,12 @@
 # Changelog — WLED-Tree3D
 
+## v1.2.9 (2026-12-27)
+
+- **Cone-Fitted Crisp Scrolling Text & Smooth `3D 2027` (`tree3d.h`, `tree3d_effects.h`, `FX.cpp`)**:
+  - Added smooth linear cone-taper width & axis fitting (`flatCx0`/`flatCxSlope`, `flatHw0`/`flatHwSlope`, `mapTextU()`) in `Tree3D::MapStore::analyzeSurface()` so front-matrix trees keep full horizontal text width across narrower upper rows instead of clipping letter tops diagonally.
+  - Upgraded `mode_2Dscrollingtext` (`3D Бегущая строка` & `Scrolling Text`) on sparse trees (`≤ 150 LEDs`) to automatically use thick 2-pixel bold glyphs (`FONT_CYRILLIC_BOLD`), UTF-8 ASCII/Cyrillic auto-uppercasing, 7-row vertical fit with zero wasted blank top/bottom padding, and 1-letter-at-a-time (`9×7` front-matrix / `18×7` 360°) framing.
+  - Upgraded `3D 2027` (`Year2027`) and `3D Marquee` fallback to cone-fitted 7×5 bold bitmaps with crisp antialiased bilinear sampling (`smoothstep`) instead of hard binary blocks.
+
 ## v1.2.8 (2026-12-27)
 
 - **Handheld 2D Frame Stabilization + Glossy Ornament Reflection Rejection (`tree3d.htm`)**:

@@ -94,16 +94,33 @@ inline uint32_t stripeColor(int i) {
   return cols[((i % 6) + 6) % 6];
 }
 
-// 5x3 digit bitmaps for "2027" wrapped cylindrically around the tree.
+// 7x5 bold digit bitmaps for "2027" (wide hollow centers stay crisp under smooth bilinear sampling).
 inline bool year2027Bit(int digit, int row, int col) {
-  static const uint8_t rows[4][5] = {
-    {0b111, 0b001, 0b111, 0b100, 0b111}, // 2
-    {0b111, 0b101, 0b101, 0b101, 0b111}, // 0
-    {0b111, 0b001, 0b111, 0b100, 0b111}, // 2
-    {0b111, 0b001, 0b010, 0b010, 0b010}, // 7
+  static const uint8_t rows[4][7] = {
+    {0b01110, 0b10001, 0b00001, 0b00110, 0b01000, 0b10000, 0b11111}, // 2
+    {0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110}, // 0
+    {0b01110, 0b10001, 0b00001, 0b00110, 0b01000, 0b10000, 0b11111}, // 2
+    {0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000}, // 7
   };
-  if (digit < 0 || digit >= 4 || row < 0 || row >= 5 || col < 0 || col >= 3) return false;
-  return (rows[digit][row] >> (2 - col)) & 1;
+  if (digit < 0 || digit >= 4 || row < 0 || row >= 7 || col < 0 || col >= 5) return false;
+  return (rows[digit][row] >> (4 - col)) & 1;
+}
+
+inline float sampleYear2027(float gx, float gy) {
+  if (gy < -0.6f || gy > 6.6f || gx < -0.6f || gx > 27.6f) return 0.0f;
+  auto bitAt = [](int c, int r) -> float {
+    if (c < 0 || r < 0 || r >= 7) return 0.0f;
+    const int d = c / 7;
+    const int lc = c % 7;
+    return (d < 4 && lc < 5 && year2027Bit(d, r, lc)) ? 1.0f : 0.0f;
+  };
+  const int x0 = int(floorf(gx));
+  const int y0 = int(floorf(gy));
+  const float tx = gx - float(x0);
+  const float ty = gy - float(y0);
+  const float v = (bitAt(x0, y0) * (1.0f - tx) + bitAt(x0 + 1, y0) * tx) * (1.0f - ty)
+                + (bitAt(x0, y0 + 1) * (1.0f - tx) + bitAt(x0 + 1, y0 + 1) * tx) * ty;
+  return smoothstep01((v - 0.25f) / 0.50f);
 }
 
 // 5x12 bitmap for scrolling marquee ("1 2 3" / festive ribbon from Archive.zip).
@@ -119,8 +136,20 @@ inline bool marqueeBit(int row, int col) {
   return (rows[row] >> (11 - col)) & 1;
 }
 
+inline float sampleMarquee(float gx, float gy) {
+  if (gy < -0.6f || gy > 4.6f || gx < -0.6f || gx > 11.6f) return 0.0f;
+  const int x0 = int(floorf(gx));
+  const int y0 = int(floorf(gy));
+  const float tx = gx - float(x0);
+  const float ty = gy - float(y0);
+  const float v = ((marqueeBit(y0, x0) ? 1.0f : 0.0f) * (1.0f - tx) + (marqueeBit(y0, x0 + 1) ? 1.0f : 0.0f) * tx) * (1.0f - ty)
+                + ((marqueeBit(y0 + 1, x0) ? 1.0f : 0.0f) * (1.0f - tx) + (marqueeBit(y0 + 1, x0 + 1) ? 1.0f : 0.0f) * tx) * ty;
+  return clamp01(v * 1.35f);
+}
+
 inline uint32_t pixel(Scene scene, uint16_t idx, float x, float y, float z, bool mapped,
-                      float seconds, uint8_t intensity, float densityScale = 1.0f, bool flatMode = false) {
+                      float seconds, uint8_t intensity, float densityScale = 1.0f, bool flatMode = false,
+                      float textU = -1.0f) {
   constexpr uint32_t C_NAVY = 0x070b19, C_AMBER = 0xffa52f, C_TEAL = 0x1de4dd;
   constexpr uint32_t C_PURPLE = 0xe63aff, C_ICE = 0x609cff, C_WHITE = 0xfff6df;
 
@@ -382,43 +411,57 @@ inline uint32_t pixel(Scene scene, uint16_t idx, float x, float y, float z, bool
     }
 
     case Year2027: {
-      // Crisp "2027": scrolls across front face on flat matrices, rotates around 360° cylinder on full trees!
+      // Smooth antialiased 7x5 "2027": cone-fitted big crisp digits on front matrices, 360° wrap on full trees!
+      const float yLo = 0.06f, yHi = 0.68f;
+      if (y < yLo - 0.03f || y > yHi + 0.03f) return 0x050a18;
+      const float gy = ((yHi - y) / (yHi - yLo)) * 6.0f;
       if (flatMode) {
-        const float cellW = 0.085f * dsMild, cellH = 0.105f;
-        const float rightEdge = 0.36f;
-        const float travel = 2.0f * rightEdge + cellW * 16.0f;
-        const float left = rightEdge - fmodf(seconds * 0.20f, travel);
-        const int row = int(floorf((0.64f - y) / cellH));
-        const int gCol = int(floorf((x - left) / cellW));
-        const int digit = gCol / 4;
-        const int col = gCol % 4;
-        if (gCol >= 0 && digit < 4 && col < 3 && year2027Bit(digit, row, col)) {
-          return mixRgb(0xffe066, 0xffffff, 0.5f + 0.5f * WLED_FX_SIN(seconds * 2.5f + float(digit)));
+        const float u = (textU >= 0.0f) ? textU : clamp01(0.5f + x / 0.72f);
+        const float viewCols = (ds >= 1.15f) ? 6.8f : 9.5f;
+        const float travel = viewCols + 26.5f;
+        const float pos = fmodf(seconds * 2.15f, travel);
+        const float gx = u * viewCols + pos - viewCols;
+        const float cov = sampleYear2027(gx, gy);
+        if (cov > 0.02f) {
+          const int dig = int(floorf(gx / 7.0f));
+          const uint32_t fg = mixRgb(0xffe066, 0xffffff, 0.5f + 0.5f * WLED_FX_SIN(seconds * 2.5f + float(dig)));
+          return mixRgb(0x050a18, fg, cov);
         }
         return 0x050a18;
       }
-      const float pitch = 4.4f;
-      const float circumference = 4.0f * pitch;
+      if (radius < 0.055f) return 0x050a18;
+      const float circumference = 28.0f;
       const float turn = (az + 2.59f - seconds * 0.45f) / TAU_F;
-      const float pos = fmodf(fmodf(turn * circumference + 1.5f, circumference) + circumference, circumference);
-      const int digit = int(pos / pitch);
-      const int col = int(fmodf(pos, pitch));
-      const int row = int(floorf((0.64f - y) / 0.095f));
-      if (radius >= 0.055f && year2027Bit(digit, row, col)) {
-        return mixRgb(0xffe066, 0xffffff, 0.5f + 0.5f * WLED_FX_SIN(seconds * 2.5f + float(digit)));
+      const float gx = fmodf(fmodf(turn * circumference + 2.0f, circumference) + circumference, circumference);
+      const float cov = sampleYear2027(gx, gy);
+      if (cov > 0.02f) {
+        const int dig = int(floorf(gx / 7.0f));
+        const uint32_t fg = mixRgb(0xffe066, 0xffffff, 0.5f + 0.5f * WLED_FX_SIN(seconds * 2.5f + float(dig)));
+        return mixRgb(0x050a18, fg, cov);
       }
       return 0x050a18;
     }
 
     case Marquee: {
-      const float cellW = 0.058f * dsMild, cellH = 0.085f * dsMild, rightEdge = 0.36f;
+      const float yLo = 0.06f, yHi = 0.68f;
+      if (y < yLo - 0.04f || y > yHi + 0.04f) return 0x050a16;
+      const float gy = ((yHi - y) / (yHi - yLo)) * 5.0f - 0.5f;
+      if (flatMode) {
+        const float u = (textU >= 0.0f) ? textU : clamp01(0.5f + x / 0.72f);
+        const float viewCols = (ds >= 1.15f) ? 4.5f : 6.5f;
+        const float travel = viewCols + 12.5f;
+        const float pos = fmodf(seconds * 1.55f, travel);
+        const float gx = u * viewCols + pos - viewCols - 0.5f;
+        const float cov = sampleMarquee(gx, gy);
+        return cov > 0.02f ? mixRgb(0x050a16, 0xffe3a8, cov) : 0x050a16;
+      }
+      const float cellW = 0.058f * dsMild, rightEdge = 0.36f;
       const float travel = 2.0f * rightEdge + cellW * 12.0f;
       const float left = rightEdge - fmodf(seconds * 0.22f, travel);
-      if ((!flatMode && z < -0.14f) || fabsf(x) > rightEdge) return 0x050a16;
-      const int row = int(floorf((0.64f - y) / cellH));
-      const int col = int(floorf((x - left) / cellW));
-      if (marqueeBit(row, col)) return 0xffe3a8;
-      return 0x050a16;
+      if (z < -0.14f || fabsf(x) > rightEdge) return 0x050a16;
+      const float gx = (x - left) / cellW - 0.5f;
+      const float cov = sampleMarquee(gx, gy);
+      return cov > 0.02f ? mixRgb(0x050a16, 0xffe3a8, cov) : 0x050a16;
     }
 
     case Fireworks: {
@@ -651,7 +694,8 @@ void render(const Tree3D::MapStore& map, uint16_t count, uint32_t nowMs,
     float x = 0.0f, y = 0.0f, z = 0.0f;
     bool mapped = true;
     map.getCoord(physIdx, total, x, y, z, mapped);
-    emit(i, pixel(scene, physIdx, x, y, z, mapped, seconds, intensity, dScale, isFlat));
+    const float textU = isFlat ? map.mapTextU(x, y, z, 0.0f) : -1.0f;
+    emit(i, pixel(scene, physIdx, x, y, z, mapped, seconds, intensity, dScale, isFlat, textU));
   }
 }
 

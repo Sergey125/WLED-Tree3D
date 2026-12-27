@@ -10785,10 +10785,10 @@ static void renderTree3DCylinderBuffer(const uint32_t* buf, int cols, int rows, 
   const uint16_t start = SEGMENT.start;
   const uint16_t total = strip.getLengthTotal();
   const bool flat = tree3dMap.flatMode;
-  // Place text band across the widest lower-middle cone body (y = 0.06..0.70) so letters get maximum LED density;
-  // LEDs outside the band stay clean background instead of clamping/smearing row 0 onto the tip.
-  const float yLo = 0.06f;
-  const float yHi = 0.70f;
+  // Place text band across the lower-middle cone body (y = 0.05..0.68) and use cone-fitted mapTextU
+  // so front-matrix trees keep full left-to-right width on upper rows instead of clipping letter tops.
+  const float yLo = 0.05f;
+  const float yHi = 0.68f;
   for (uint16_t i = 0; i < len; ++i) {
     float px = 0.0f, py = 0.0f, pz = 0.0f;
     bool mapped = true;
@@ -10798,7 +10798,7 @@ static void renderTree3DCylinderBuffer(const uint32_t* buf, int cols, int rows, 
       continue;
     }
     const float az = Tree3DEffects::fastAtan2(px, pz);
-    const float u = tree3dMap.mapSurfaceU(px, pz, az);
+    const float u = tree3dMap.mapTextU(px, py, pz, az);
     const float v = (yHi - py) / (yHi - yLo);
     const float fx = u * float(cols - 1) + fracX;
     const float fy = v * float(rows - 1);
@@ -10822,7 +10822,7 @@ static void renderTree3DCylinderBuffer(const uint32_t* buf, int cols, int rows, 
   }
 }
 
-static uint8_t selectTextFont(const char* text, int rows, bool useCustomFont, uint8_t legacyFont, uint8_t choice) {
+static uint8_t selectTextFont(const char* text, int rows, bool useCustomFont, uint8_t legacyFont, uint8_t choice, bool sparseTree) {
   if (useCustomFont) return legacyFont;
   switch (choice) {
     case 1: return FONT_CYRILLIC_SMALL;
@@ -10830,6 +10830,9 @@ static uint8_t selectTextFont(const char* text, int rows, bool useCustomFont, ui
     case 3: return FONT_CYRILLIC_NARROW;
     case 4: return FONT_CYRILLIC_BOLD;
   }
+  // On sparse trees (<=150 LEDs), thick 2px-stroke bold glyphs stay dramatically clearer than 1px thin strokes
+  // for both Cyrillic and ASCII/digits/clock tokens.
+  if (sparseTree) return FONT_CYRILLIC_BOLD;
   for (size_t pos = 0; text[pos];) {
     uint8_t bytes;
     const uint32_t cp = utf8_decode(text + pos, &bytes);
@@ -10840,6 +10843,27 @@ static uint8_t selectTextFont(const char* text, int rows, bool useCustomFont, ui
   return legacyFont;
 }
 
+static void uppercaseUtf8InPlace(char* s) {
+  for (size_t i = 0; s[i]; ) {
+    uint8_t b0 = uint8_t(s[i]);
+    if (b0 >= 'a' && b0 <= 'z') {
+      s[i] = char(b0 - 32u);
+      i++;
+    } else if (b0 == 0xD0u && s[i + 1]) {
+      uint8_t b1 = uint8_t(s[i + 1]);
+      if (b1 >= 0xB0u && b1 <= 0xBFu) s[i + 1] = char(b1 - 0x20u); // а..п -> А..П
+      i += 2;
+    } else if (b0 == 0xD1u && s[i + 1]) {
+      uint8_t b1 = uint8_t(s[i + 1]);
+      if (b1 >= 0x80u && b1 <= 0x8Fu) { s[i] = char(0xD0u); s[i + 1] = char(b1 + 0x20u); } // р..я -> Р..Я
+      else if (b1 == 0x91u) { s[i] = char(0xD0u); s[i + 1] = char(0x81u); } // ё -> Ё
+      i += 2;
+    } else {
+      i++;
+    }
+  }
+}
+
 void mode_2Dscrollingtext(void) {
   FontManager fontManager(&SEGMENT);
   constexpr int MAX_COLS = 36;
@@ -10847,16 +10871,17 @@ void mode_2Dscrollingtext(void) {
   static uint32_t s_treeTextBuf[MAX_COLS * MAX_ROWS];
 
   // Adapt virtual marquee resolution to real LED count & wrap type (front-matrix vs 360° cone)
-  // so sparse 80-150 LED trees display 1-2 big legible letters instead of 5 unreadable dots.
+  // so sparse <=150 LED trees show 1 big bold letter across the front cone instead of cramped dots.
   const uint16_t totalLeds = strip.getLengthTotal();
+  const bool sparseTree = (totalLeds <= 150u);
   int cols, rows;
   if (tree3dMap.flatMode) {
-    if (totalLeds <= 150)      { cols = 12; rows = 7; }
-    else if (totalLeds <= 300) { cols = 18; rows = 8; }
+    if (sparseTree)            { cols = 9;  rows = 7; }
+    else if (totalLeds <= 300) { cols = 16; rows = 9; }
     else                       { cols = 24; rows = 10; }
   } else {
-    if (totalLeds <= 150)      { cols = 22; rows = 7; }
-    else if (totalLeds <= 300) { cols = 30; rows = 8; }
+    if (sparseTree)            { cols = 18; rows = 7; }
+    else if (totalLeds <= 300) { cols = 28; rows = 9; }
     else                       { cols = 36; rows = 10; }
   }
 
@@ -10927,15 +10952,18 @@ void mode_2Dscrollingtext(void) {
     }
   }
 
+  if (sparseTree) uppercaseUtf8InPlace(text);
+
   bool useCustomFont = SEGMENT.check2;
   const TextAppearance appearance(SEGMENT.textAppearance);
-  const uint8_t fontNum = selectTextFont(text, rows, useCustomFont, map(SEGMENT.custom2, 0, 255, 0, 4), appearance.font());
+  const uint8_t fontNum = selectTextFont(text, rows, useCustomFont, map(SEGMENT.custom2, 0, 255, 0, 4), appearance.font(), sparseTree);
   const int8_t rotate = map(SEGMENT.custom3, 0, 31, -2, 2);
   const bool isRotated = (rotate == 1 || rotate == -1);
   if (!fontManager.loadFont(fontNum, text, useCustomFont)) return;
 
   uint8_t fontHeight = fontManager.getFontHeight();
-  uint8_t letterSpacing = uint8_t((isRotated ? 1 : fontManager.getFontSpacing()) + (totalLeds <= 150 ? 1 : 0));
+  const bool isBoldFont = (!useCustomFont && fontNum == FONT_CYRILLIC_BOLD);
+  uint8_t letterSpacing = uint8_t((isRotated ? 1 : fontManager.getFontSpacing()) + ((sparseTree && !isBoldFont) ? 1 : 0));
   int totalTextWidth = 0;
   int idx = 0;
   const int numberOfChars = utf8_strlen(text);
@@ -10970,9 +10998,9 @@ void mode_2Dscrollingtext(void) {
       SEGENV.aux0 = uint32_t((cols + totalTextWidth) / 2) * SUB_STEPS;
     }
     ++SEGENV.aux1 &= 0xFF;
-    uint32_t colMs = uint32_t(map(SEGMENT.speed, 0, 255, 320, 60)) * 24u / uint32_t(cols);
+    uint32_t colMs = uint32_t(map(SEGMENT.speed, 0, 255, 290, 55)) * 18u / uint32_t(cols);
     if (colMs < 72u) colMs = 72u;
-    if (colMs > 640u) colMs = 640u;
+    if (colMs > 560u) colMs = 560u;
     SEGENV.step = strip.now + (colMs / SUB_STEPS);
   }
   const int baseShift = int(SEGENV.aux0 / SUB_STEPS);
@@ -11020,6 +11048,10 @@ void mode_2Dscrollingtext(void) {
       continue;
     }
     int16_t drawY = yoffset + (rows - glyphHeight) / 2;
+    if (!useCustomFont && !isRotated) {
+      if (fontNum == FONT_CYRILLIC_BOLD && rows <= 9) drawY = yoffset - 1;
+      else if (fontNum == FONT_CYRILLIC_SMALL && rows <= 8) drawY = yoffset + (rows - 6) / 2 - 1;
+    }
     fontManager.drawCharacterToBuffer(unicode, drawX, drawY, col1, col2, rotate, s_treeTextBuf, cols, rows);
     currentXOffset += advance;
   }

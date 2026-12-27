@@ -85,6 +85,10 @@ public:
   bool flatMode = false;
   float flatMinX = -0.35f;
   float flatMaxX =  0.35f;
+  float flatCx0 = 0.0f;
+  float flatCxSlope = 0.0f;
+  float flatHw0 = 0.35f;
+  float flatHwSlope = 0.0f;
   float densityScale = 1.0f; // >1.0 widens features on sparse trees (~80-120 LEDs), <1.0 sharpens dense trees (400+)
   uint32_t revision = 0;
 
@@ -96,6 +100,10 @@ public:
     flatMode = false;
     flatMinX = -0.35f;
     flatMaxX =  0.35f;
+    flatCx0 = 0.0f;
+    flatCxSlope = 0.0f;
+    flatHw0 = 0.35f;
+    flatHwSlope = 0.0f;
     densityScale = 1.0f;
     revision++;
   }
@@ -104,6 +112,10 @@ public:
     flatMode = false;
     flatMinX = -0.35f;
     flatMaxX =  0.35f;
+    flatCx0 = 0.0f;
+    flatCxSlope = 0.0f;
+    flatHw0 = 0.35f;
+    flatHwSlope = 0.0f;
     densityScale = 1.0f;
     if (!loaded || points.size() < 12) return;
     float mx = 0.0f, mz = 0.0f;
@@ -165,6 +177,61 @@ public:
       const float pad = (span * 0.03f > 0.02f) ? (span * 0.03f) : 0.02f;
       flatMinX = minX - pad;
       flatMaxX = maxX + pad;
+      flatCx0 = 0.5f * (flatMinX + flatMaxX);
+      flatCxSlope = 0.0f;
+      flatHw0 = 0.5f * (flatMaxX - flatMinX);
+      flatHwSlope = 0.0f;
+
+      // Fit smooth linear cone taper cx(y) & halfW(y) across 6 horizontal bands (y = 0.04..0.72)
+      // so text & 2027 keep full left-to-right width on upper rows instead of clipping letter tops.
+      constexpr int NB = 6;
+      float sMin[NB], sMax[NB];
+      uint16_t sCnt[NB];
+      for (int k = 0; k < NB; ++k) { sMin[k] = 1e9f; sMax[k] = -1e9f; sCnt[k] = 0; }
+      for (const Point& p : points) {
+        if (!(p.flags & FLAG_MAPPED)) continue;
+        const float px = float(p.x) * INV_COORD_SCALE;
+        const float py = float(p.y) * INV_COORD_SCALE;
+        if (py < 0.04f || py >= 0.72f) continue;
+        int b = int((py - 0.04f) * (float(NB) / 0.68f));
+        if (b < 0) b = 0; else if (b >= NB) b = NB - 1;
+        if (px < sMin[b]) sMin[b] = px;
+        if (px > sMax[b]) sMax[b] = px;
+        sCnt[b]++;
+      }
+      float sy = 0.0f, scx = 0.0f, shw = 0.0f;
+      int validB = 0;
+      float by[NB], bcx[NB], bhw[NB];
+      for (int k = 0; k < NB; ++k) {
+        if (sCnt[k] < 3u || sMax[k] <= sMin[k] + 0.04f) continue;
+        by[validB]  = 0.04f + (float(k) + 0.5f) * (0.68f / float(NB));
+        bcx[validB] = 0.5f * (sMin[k] + sMax[k]);
+        bhw[validB] = 0.5f * (sMax[k] - sMin[k]);
+        sy += by[validB]; scx += bcx[validB]; shw += bhw[validB];
+        validB++;
+      }
+      if (validB >= 2) {
+        const float my = sy / float(validB);
+        const float mcx = scx / float(validB);
+        const float mhw = shw / float(validB);
+        float den = 0.0f, ncx = 0.0f, nhw = 0.0f;
+        for (int k = 0; k < validB; ++k) {
+          const float dy = by[k] - my;
+          den += dy * dy;
+          ncx += dy * (bcx[k] - mcx);
+          nhw += dy * (bhw[k] - mhw);
+        }
+        if (den > 1e-4f) {
+          float cSl = ncx / den;
+          float hSl = nhw / den;
+          if (cSl < -0.35f) cSl = -0.35f; else if (cSl > 0.35f) cSl = 0.35f;
+          if (hSl < -0.55f) hSl = -0.55f; else if (hSl > 0.15f) hSl = 0.15f;
+          flatCxSlope = cSl;
+          flatCx0 = mcx - cSl * my;
+          flatHwSlope = hSl;
+          flatHw0 = (mhw - hSl * my) + pad;
+        }
+      }
     }
   }
 
@@ -182,6 +249,23 @@ public:
       const float span = flatMaxX - flatMinX;
       if (span <= 1e-4f) return 0.5f;
       float u = (x - flatMinX) / span;
+      if (u < 0.0f) u = 0.0f;
+      else if (u > 1.0f) u = 1.0f;
+      return u;
+    }
+    float u = azRad / 6.2831853f + 0.5f;
+    u -= floorf(u);
+    return u;
+  }
+
+  inline float mapTextU(float x, float y, float /*z*/, float azRad) const {
+    if (flatMode) {
+      const float cx = flatCx0 + flatCxSlope * y;
+      float hw = flatHw0 + flatHwSlope * y;
+      const float minHwFloor = (flatMaxX - flatMinX) * 0.16f;
+      const float minHw = minHwFloor > 0.08f ? minHwFloor : 0.08f;
+      if (hw < minHw) hw = minHw;
+      float u = (x - (cx - hw)) / (2.0f * hw);
       if (u < 0.0f) u = 0.0f;
       else if (u > 1.0f) u = 1.0f;
       return u;
