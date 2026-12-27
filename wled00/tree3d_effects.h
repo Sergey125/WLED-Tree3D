@@ -120,7 +120,7 @@ inline float sampleYear2027(float gx, float gy) {
   const float ty = gy - float(y0);
   const float v = (bitAt(x0, y0) * (1.0f - tx) + bitAt(x0 + 1, y0) * tx) * (1.0f - ty)
                 + (bitAt(x0, y0 + 1) * (1.0f - tx) + bitAt(x0 + 1, y0 + 1) * tx) * ty;
-  return smoothstep01((v - 0.25f) / 0.50f);
+  return smoothstep01((v - 0.30f) / 0.42f);
 }
 
 // 5x12 bitmap for scrolling marquee ("1 2 3" / festive ribbon from Archive.zip).

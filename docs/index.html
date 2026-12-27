@@ -237,7 +237,7 @@ audio{width:100%;margin-top:6px;border-radius:12px}
   <section id="tab-draw" class="hide">
     <div class="sec">
       <h3 data-i="drawTitle">Рисование на ёлке (развёртка 360° · 24×16)</h3>
-      <div class="note" data-i="drawHint">Верх — макушка, низ — основание, по горизонтали — круг вокруг ёлки. Точки показывают ваши диоды.</div>
+      <div class="note" data-i="drawHint">Верх — макушка, низ — основание. Кисть сама прилипает к ближайшим диодам — просто ведите пальцем по ёлке.</div>
       <canvas id="drawCv" class="drawcv" width="240" height="160"></canvas>
       <div class="swatches" id="drawSwatches"></div>
       <div class="row" style="gap:5px">
@@ -249,8 +249,8 @@ audio{width:100%;margin-top:6px;border-radius:12px}
       </div>
       <div class="row">
         <label class="fld"><span data-i="drawColor">Цвет:</span><input id="drawCol" type="color" value="#ff2828" style="width:38px;height:30px;padding:0;border:0;background:transparent"></label>
-        <button class="btn sm act" id="bToolPen" data-i="toolPen">Кисть</button>
-        <button class="btn sm" id="bToolBig" data-i="toolBig">Кисть 2×2</button>
+        <button class="btn sm act" id="bToolBig" data-i="toolBig">Кисть</button>
+        <button class="btn sm" id="bToolPen" data-i="toolPen">Точка 1×1</button>
         <button class="btn sm" id="bToolErase" data-i="toolErase">Ластик</button>
         <button class="btn sm" id="bToolFill" data-i="toolFill">Заливка</button>
         <button class="btn sm" id="bDrawUndo" disabled data-i="toolUndo">↶ Отменить</button>
@@ -2579,8 +2579,8 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     frontLbl:'Front (°)',mirrorFront:'⇄ Mirror Left/Right',saveFront:'Save Front',cancelFront:'Stop Preview',
     btnPf:'Upload GIF / Photo (PixelForge)',
     drawTitle:'Draw on 3D Tree (360° wrap · 24×16)',
-    drawHint:'Top = tree tip, bottom = base, horizontal = 360° around tree. Dots show your physical LEDs.',
-    drawColor:'Color:',toolPen:'Pen',toolBig:'Brush 2×2',toolErase:'Eraser',toolFill:'Fill',toolClear:'Clear',
+    drawHint:'Top = tip, bottom = base. Brush auto-snaps to nearby LEDs — just drag across the tree.',
+    drawColor:'Color:',toolPen:'1×1 Dot',toolBig:'Brush',toolErase:'Eraser',toolFill:'Fill',toolClear:'Clear',
     frAdd:'+ Frame',frDup:'Duplicate',frDel:'Delete',frPlay:'▶ Preview',drawLive:'Live output to tree',
     drawDelay:'Frame (ms):',drawSave:'Save GIF to Tree & Play',
     drawIdle:'Paint with touch or mouse — saves as .gif and works in WLED presets & playlists.',
@@ -4017,7 +4017,7 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
   const SWATCHES = ['#ff2020','#ff8800','#ffd700','#22dd44','#00d8ff','#2266ff','#aa33ff','#ff44bb','#ffffff','#000000'];
   const drawFrames = [new Uint8Array(DRAW_W * DRAW_H * 3)];
   const drawUndo = [[]];
-  let drawIdx = 0, drawTool = 'pen', drawColor = [255, 40, 40], drawDown = false;
+  let drawIdx = 0, drawTool = 'big', drawColor = [255, 40, 40], drawDown = false, lastDrawPt = null;
   let drawPlayT = null, drawWs = null, drawDirty = false, drawSendTimer = null;
   const drawCv = $('drawCv'), drawCtx = drawCv.getContext('2d');
 
@@ -4129,7 +4129,7 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     drawColor = hexToRgb(hex);
     $('drawCol').value = hex;
     if (hex === '#000000') setDrawTool('erase');
-    else if (drawTool === 'erase') setDrawTool('pen');
+    else if (drawTool === 'erase') setDrawTool('big');
     document.querySelectorAll('.sw').forEach(b => b.classList.toggle('act', b.dataset.c === hex));
   }
   for (const hex of SWATCHES) {
@@ -4141,7 +4141,7 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
   }
   $('drawCol').oninput = e => {
     drawColor = hexToRgb(e.target.value);
-    if (drawTool === 'erase') setDrawTool('pen');
+    if (drawTool === 'erase') setDrawTool('big');
     document.querySelectorAll('.sw').forEach(b => b.classList.remove('act'));
   };
   $('bToolPen').onclick = () => setDrawTool('pen');
@@ -4196,23 +4196,84 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
         : L('Рисование на ёлке (развёртка 360° · 24×16)', 'Draw on 3D Tree (360° wrap · 24×16)');
     }
     if (pts.length) {
-      drawCtx.fillStyle = 'rgba(255,255,255,0.42)';
       for (const p of pts) {
         if (!p.xyz) continue;
         const u = mapSurfaceU(p, surf);
         const v = Math.max(0, Math.min(1, 1 - p.xyz[1]));
-        drawCtx.fillRect(u * drawCv.width - 1.5, v * drawCv.height - 1.5, 3, 3);
+        const px = u * drawCv.width, py = v * drawCv.height;
+        drawCtx.fillStyle = 'rgba(0,0,0,0.55)';
+        drawCtx.beginPath(); drawCtx.arc(px, py, 2.7, 0, 6.2831853); drawCtx.fill();
+        drawCtx.fillStyle = 'rgba(255,255,255,0.68)';
+        drawCtx.beginPath(); drawCtx.arc(px, py, 1.5, 0, 6.2831853); drawCtx.fill();
       }
     }
     updateFrameLabel();
   }
 
-  function paintCell(x, y) {
-    if (x < 0 || x >= DRAW_W || y < 0 || y >= DRAW_H) return;
+  function getDrawLedCells(surf) {
+    const pts = (treeMap && treeMap.points) || [];
+    const out = [];
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      if (!p || !p.xyz) continue;
+      const u = mapSurfaceU(p, surf);
+      const v = Math.max(0, Math.min(1, 1 - p.xyz[1]));
+      const gx = Math.min(DRAW_W - 1, Math.floor(u * DRAW_W));
+      const gy = Math.min(DRAW_H - 1, Math.round(v * (DRAW_H - 1)));
+      out.push({ gx, gy, fx: u * DRAW_W, fy: v * DRAW_H });
+    }
+    return out;
+  }
+
+  function stampDrawPoint(fx, fy, fr, col, wrapX, ledCells) {
+    const x = Math.max(0, Math.min(DRAW_W - 1, Math.floor(fx)));
+    const y = Math.max(0, Math.min(DRAW_H - 1, Math.floor(fy)));
+    const put = (cx, cy) => {
+      if (cy < 0 || cy >= DRAW_H) return;
+      const xx = wrapX ? ((cx % DRAW_W) + DRAW_W) % DRAW_W : cx;
+      if (xx < 0 || xx >= DRAW_W) return;
+      const o = (cy * DRAW_W + xx) * 3;
+      fr[o] = col[0]; fr[o + 1] = col[1]; fr[o + 2] = col[2];
+    };
+    const distWrap = (lx, ly) => {
+      let dx = Math.abs(lx - fx);
+      if (wrapX && dx > DRAW_W * 0.5) dx = DRAW_W - dx;
+      return Math.hypot(dx, ly - fy);
+    };
+    if (drawTool === 'big' || drawTool === 'erase') {
+      // Centered 2x2 brush stamp + automatic magnetic snap to nearby physical LEDs so you never have to hunt tiny dots
+      const x0 = Math.round(fx) - 1, y0 = Math.round(fy) - 1;
+      for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) put(x0 + dx, y0 + dy);
+      if (ledCells.length) {
+        const snapR = ledCells.length <= 180 ? 1.85 : 1.25;
+        for (let i = 0; i < ledCells.length; i++) {
+          if (distWrap(ledCells[i].fx, ledCells[i].fy) <= snapR) put(ledCells[i].gx, ledCells[i].gy);
+        }
+      }
+    } else {
+      // Fine 1x1 dot tool: paints exact cell, and if empty snaps single nearest LED within 1.2 cells
+      put(x, y);
+      if (ledCells.length) {
+        let hitExact = false, best = null, bestD = 1.2;
+        for (let i = 0; i < ledCells.length; i++) {
+          const lc = ledCells[i];
+          if (lc.gx === x && lc.gy === y) { hitExact = true; break; }
+          const d = distWrap(lc.fx, lc.fy);
+          if (d < bestD) { bestD = d; best = lc; }
+        }
+        if (!hitExact && best) put(best.gx, best.gy);
+      }
+    }
+  }
+
+  function paintStroke(fx0, fy0, fx1, fy1) {
     const fr = drawFrames[drawIdx];
     const col = drawTool === 'erase' ? [0, 0, 0] : drawColor;
-    const wrapX = !analyzeMapSurface(treeMap).flatMode;
+    const surf = analyzeMapSurface(treeMap);
+    const wrapX = !surf.flatMode;
     if (drawTool === 'fill') {
+      const x = Math.max(0, Math.min(DRAW_W - 1, Math.floor(fx1)));
+      const y = Math.max(0, Math.min(DRAW_H - 1, Math.floor(fy1)));
       const o0 = (y * DRAW_W + x) * 3;
       const tr = fr[o0], tg = fr[o0 + 1], tb = fr[o0 + 2];
       if (tr === col[0] && tg === col[1] && tb === col[2]) return;
@@ -4234,30 +4295,27 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
         if (cy + 1 < DRAW_H) stack.push([cx, cy + 1]);
       }
     } else {
-      const sz = drawTool === 'big' ? 2 : 1;
-      for (let dy = 0; dy < sz; dy++) {
-        const yy = y + dy; if (yy >= DRAW_H) continue;
-        for (let dx = 0; dx < sz; dx++) {
-          const xx = wrapX ? ((x + dx) % DRAW_W) : (x + dx);
-          if (xx >= DRAW_W) continue;
-          const o = (yy * DRAW_W + xx) * 3;
-          fr[o] = col[0]; fr[o + 1] = col[1]; fr[o + 2] = col[2];
-        }
+      const ledCells = getDrawLedCells(surf);
+      const dist = Math.hypot(fx1 - fx0, fy1 - fy0);
+      const steps = Math.max(1, Math.ceil(dist / 0.45));
+      for (let s = 0; s <= steps; s++) {
+        const t = steps ? (s / steps) : 1;
+        stampDrawPoint(fx0 + (fx1 - fx0) * t, fy0 + (fy1 - fy0) * t, fr, col, wrapX, ledCells);
       }
     }
     renderDrawCanvas();
     scheduleDrawPush();
   }
 
-  function cellFromEvt(e) {
+  function ptFromEvt(e) {
     const rect = drawCv.getBoundingClientRect();
-    const x = Math.floor((e.clientX - rect.left) * DRAW_W / rect.width);
-    const y = Math.floor((e.clientY - rect.top) * DRAW_H / rect.height);
-    return [Math.max(0, Math.min(DRAW_W - 1, x)), Math.max(0, Math.min(DRAW_H - 1, y))];
+    const fx = Math.max(0, Math.min(DRAW_W - 0.001, (e.clientX - rect.left) * DRAW_W / Math.max(1, rect.width)));
+    const fy = Math.max(0, Math.min(DRAW_H - 0.001, (e.clientY - rect.top) * DRAW_H / Math.max(1, rect.height)));
+    return [fx, fy];
   }
-  drawCv.onpointerdown = e => { drawDown = true; drawCv.setPointerCapture(e.pointerId); pushDrawUndo(); const [x, y] = cellFromEvt(e); paintCell(x, y); };
-  drawCv.onpointermove = e => { if (!drawDown || drawTool === 'fill') return; const [x, y] = cellFromEvt(e); paintCell(x, y); };
-  drawCv.onpointerup = drawCv.onpointercancel = () => { drawDown = false; };
+  drawCv.onpointerdown = e => { drawDown = true; drawCv.setPointerCapture(e.pointerId); pushDrawUndo(); const pt = ptFromEvt(e); lastDrawPt = pt; paintStroke(pt[0], pt[1], pt[0], pt[1]); };
+  drawCv.onpointermove = e => { if (!drawDown || drawTool === 'fill') return; const pt = ptFromEvt(e); const p0 = lastDrawPt || pt; lastDrawPt = pt; paintStroke(p0[0], p0[1], pt[0], pt[1]); };
+  drawCv.onpointerup = drawCv.onpointercancel = () => { drawDown = false; lastDrawPt = null; };
 
   $('bFrPrev').onclick = () => { drawIdx = (drawIdx + drawFrames.length - 1) % drawFrames.length; renderDrawCanvas(); scheduleDrawPush(); };
   $('bFrNext').onclick = () => { drawIdx = (drawIdx + 1) % drawFrames.length; renderDrawCanvas(); scheduleDrawPush(); };

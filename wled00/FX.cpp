@@ -10816,9 +10816,37 @@ static void renderTree3DCylinderBuffer(const uint32_t* buf, int cols, int rows, 
     }
     if (y0 < 0) y0 = 0; else if (y0 >= rows) y0 = rows - 1;
     int y1 = (y0 + 1 < rows) ? (y0 + 1) : (rows - 1);
-    const uint32_t c = blendRgb4(buf[y0 * cols + x0], buf[y0 * cols + x1],
-                                 buf[y1 * cols + x0], buf[y1 * cols + x1], tx, ty);
-    SEGMENT.setPixelColor(i, c);
+    const uint32_t c00 = buf[y0 * cols + x0], c10 = buf[y0 * cols + x1];
+    const uint32_t c01 = buf[y1 * cols + x0], c11 = buf[y1 * cols + x1];
+    if (total <= 150u) {
+      // Crisp contrast S-curve for sparse trees: keeps inner letter holes pitch-dark while strokes glow full brightness
+      const float w00 = (1.0f - tx) * (1.0f - ty);
+      const float w10 = tx * (1.0f - ty);
+      const float w01 = (1.0f - tx) * ty;
+      const float w11 = tx * ty;
+      float fgW = 0.0f, fr = 0.0f, fg = 0.0f, fb = 0.0f;
+      auto accFg = [&](uint32_t col, float w) {
+        if (col != bgOut) {
+          fgW += w;
+          fr += float((col >> 16) & 255u) * w;
+          fg += float((col >>  8) & 255u) * w;
+          fb += float( col        & 255u) * w;
+        }
+      };
+      accFg(c00, w00); accFg(c10, w10); accFg(c01, w01); accFg(c11, w11);
+      const float crisp = Tree3DEffects::smoothstep01((fgW - 0.28f) / 0.40f);
+      if (crisp <= 0.005f || fgW <= 1e-4f) {
+        SEGMENT.setPixelColor(i, bgOut);
+      } else {
+        const float inv = 1.0f / fgW;
+        const uint32_t fgCol = RGBW32(uint8_t(fminf(255.0f, fr * inv + 0.5f)),
+                                      uint8_t(fminf(255.0f, fg * inv + 0.5f)),
+                                      uint8_t(fminf(255.0f, fb * inv + 0.5f)), 0);
+        SEGMENT.setPixelColor(i, Tree3DEffects::mixRgb(bgOut, fgCol, crisp));
+      }
+    } else {
+      SEGMENT.setPixelColor(i, blendRgb4(c00, c10, c01, c11, tx, ty));
+    }
   }
 }
 
@@ -10876,7 +10904,7 @@ void mode_2Dscrollingtext(void) {
   const bool sparseTree = (totalLeds <= 150u);
   int cols, rows;
   if (tree3dMap.flatMode) {
-    if (sparseTree)            { cols = 9;  rows = 7; }
+    if (sparseTree)            { cols = 8;  rows = 7; }
     else if (totalLeds <= 300) { cols = 16; rows = 9; }
     else                       { cols = 24; rows = 10; }
   } else {
@@ -10963,7 +10991,7 @@ void mode_2Dscrollingtext(void) {
 
   uint8_t fontHeight = fontManager.getFontHeight();
   const bool isBoldFont = (!useCustomFont && fontNum == FONT_CYRILLIC_BOLD);
-  uint8_t letterSpacing = uint8_t((isRotated ? 1 : fontManager.getFontSpacing()) + ((sparseTree && !isBoldFont) ? 1 : 0));
+  uint8_t letterSpacing = uint8_t((isRotated ? 1 : fontManager.getFontSpacing()) + (sparseTree ? (isBoldFont ? 1 : 2) : 0));
   int totalTextWidth = 0;
   int idx = 0;
   const int numberOfChars = utf8_strlen(text);

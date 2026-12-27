@@ -1,5 +1,14 @@
 # Changelog — WLED-Tree3D
 
+## v1.2.10 (2026-12-27)
+
+- **Effortless Draw 3D Brush with Magnetic LED Snapping (`tree3d.htm`)**:
+  - Replaced tiny 1×1 default pen with a centered smart `Brush` (`Кисть`) and wide `Eraser` that automatically snap-paint/erase nearby physical LED cells (radius `1.85` cells on sparse trees ≤ 180 LEDs, `1.25` on denser trees) plus smooth Bresenham stroke interpolation on fast touch drags — no more hunting tiny dots, and saved `.gif` files play back the exact same LEDs.
+  - Kept `1×1 Dot` (`Точка 1×1`) with gentle nearest-LED fallback and upgraded physical LED markers to high-contrast outlined dots.
+- **Ultra-Crisp 1-Letter-At-A-Time Text on Sparse Trees (`FX.cpp`, `tree3d_effects.h`)**:
+  - Added high-contrast `smoothstep` foreground S-curve in `renderTree3DCylinderBuffer()` for sparse trees (`≤ 150 LEDs`) so hollow interiors (`О`, `В`, `Н`, `Д`, `0`, `2`) stay pitch-dark while letter strokes stay 100% bright.
+  - Tuned sparse front-matrix scrolling text to `8×7` with generous inter-letter spacing (`9`-col pitch > `8`-col window) so strictly one big bold letter glides across the tree at a time with zero neighbor overlap.
+
 ## v1.2.9 (2026-12-27)
 
 - **Cone-Fitted Crisp Scrolling Text & Smooth `3D 2027` (`tree3d.h`, `tree3d_effects.h`, `FX.cpp`)**:
