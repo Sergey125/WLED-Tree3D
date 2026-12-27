@@ -35,7 +35,7 @@
 - **Веб-интерфейс `/tree` в нативном стиле WLED**:
   - **3D Карта** — компактный мастер **«Быстрый старт ёлки»** (4 шага для первого запуска, скрывается после настройки), цветной индикатор качества калибровки (`Отлично / Хорошо / Нужен доскан`) и типа намотки, живая диагностика **«Показать пропущенные»** (зелёные — измерено, жёлтые — расчётные, красные — пропущено), вращаемая 3D-модель, запуск всех 25 3D-эффектов, встроенный редактор текста (цвет букв и фона, быстрые чипы `С Новым Годом!`, `2027`, `🕒 Часы`, `📅 Дата` и сохранение **«★ В пресет»** в 1 клик), автонастройка лицевой стороны и зеркальности по 1 фото, генератор новогоднего 3D-плейлиста и импорт/экспорт `map.json`.
   - **Рисовать** (`/tree#draw`) — редактор рисования прямо на развёртке ёлки (`24×16`) с **живым выводом на реальную ёлку** по WebSocket (`0x54`), отменой `↶ Отменить` (20 шагов), 4 готовыми шаблонами (⭐ Звезда, ❤️ Сердце, ❄️ Снежинка, 😊 Смайл), многокадровой GIF-анимацией, сохранением **«★ В пресет»** во Flash, **менеджером сохранённых GIF на плате** (запуск и удаление прямо из редактора) и встроенным **PixelForge** (`/pixelforge.htm`).
-  - **Сканер** — дневной онлайн-сканер с живой HTTPS-камеры без загрузки видеофайлов (попиксельное вычитание фона, компенсация мерцания ламп 50 Гц и автоэкспозиции, белый оптический маяк для любого порядка RGB/GRB, автоматическое определение макушки, высоты ёлки, шага диодов и порядка цветов каждого выхода + резервный декодер видеофайла).
+  - **Сканер** — дневной онлайн-сканер с живой HTTPS-камеры без загрузки видеофайлов (автостабилизация дрожания рук до ±44 px, детектор изолированных ярких точек с защитой от окон, светлых стен и бликов/отражений на ёлочных игрушках, компенсация мерцания ламп 50 Гц и автоэкспозиции, автоматическое определение макушки, высоты ёлки, шага диодов и порядка цветов каждого выхода + резервный декодер видеофайла).
   - **Музыка** — 8 пространственных 3D-эффектов светомузыки с микрофона или локального аудиофайла по бинарному WebSocket-протоколу (`0x54`).
   - **Инфо / OTA** — диагностика контроллера, защита PIN-кодом и переходы к автообновлению `/update` и настройкам.
 
@@ -115,7 +115,7 @@ pio run -e esp32c3_tree3d -t upload --upload-port /dev/cu.usbmodem14101
 
 **ESP8266:**
 ```bash
-esptool.py --port /dev/ttyUSB0 write_flash 0x0 WLED_1.2.7_ESP8266_160_tree3d.bin
+esptool.py --port /dev/ttyUSB0 write_flash 0x0 WLED_1.2.8_ESP8266_160_tree3d.bin
 ```
 
 ### Первичная настройка и подключение к Home Assistant
@@ -292,7 +292,7 @@ Universal **WLED 16** firmware dedicated to **3D-mapped Christmas trees** (and a
 - **Native WLED-styled `/tree` web interface**:
   - **3D Map** — compact **Quick Tree Setup** 4-step wizard (auto-hides once complete), color-coded calibration quality badge (`Excellent / Good / Rescan suggested`) & wrap mode, live **Highlight Missing LEDs** diagnostic on the real tree (green = measured, amber = interpolated, red = missing), rotatable 3D preview, all 25 3D effects, inline text editor (letter & background colors, quick chips `Happy New Year!`, `2027`, `🕒 Clock`, `📅 Date`, and 1-tap **★ Save Preset**), 1-photo front & mirror auto-alignment, 1-click Holiday 3D Playlist generator, and `map.json` import/export.
   - **Draw** (`/tree#draw`) — paint directly onto the tree (`24×16` canvas) with **live WebSocket preview (`0x54`) on the physical tree**, 20-step **↶ Undo**, 4 ready-made templates (⭐ Star, ❤️ Heart, ❄️ Snowflake, 😊 Smile), multi-frame GIF animations, 1-tap **★ Save Preset**, a **Saved GIF Manager** (play/delete files on Flash), plus built-in **PixelForge** (`/pixelforge.htm`).
-  - **Scanner** — daylight-resilient live HTTPS camera scanner with zero video uploads (pixelwise static background subtraction, 50/60 Hz flicker & auto-exposure bias cancellation, color-agnostic white beacon, automatic top/base, tree height, LED spacing & per-strip RGB order calibration + fallback video decoder).
+  - **Scanner** — daylight-resilient live HTTPS camera scanner with zero video uploads (automatic ±44 px handheld 2D stabilization, isolated bright-dot beacon lock immune to windows, walls & glossy Christmas ornaments/baubles, 50/60 Hz flicker & auto-exposure cancellation, automatic top/base, tree height, LED spacing & per-strip RGB order calibration + fallback video decoder).
   - **Music** — 8 spatial 3D audio-reactive effects driven from microphone or local audio file over binary WebSocket (`0x54`).
   - **Info / OTA** — controller diagnostics, 4-digit PIN lock, and quick links to `/update` and WLED settings.
 
@@ -372,7 +372,7 @@ pio run -e esp32c3_tree3d -t upload --upload-port /dev/cu.usbmodem14101
 
 **ESP8266:**
 ```bash
-esptool.py --port /dev/ttyUSB0 write_flash 0x0 WLED_1.2.7_ESP8266_160_tree3d.bin
+esptool.py --port /dev/ttyUSB0 write_flash 0x0 WLED_1.2.8_ESP8266_160_tree3d.bin
 ```
 
 ### Initial Configuration & Home Assistant

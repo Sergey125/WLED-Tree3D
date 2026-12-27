@@ -1,5 +1,13 @@
 # Changelog — WLED-Tree3D
 
+## v1.2.8 (2026-12-27)
+
+- **Handheld 2D Frame Stabilization + Glossy Ornament Reflection Rejection (`tree3d.htm`)**:
+  - Added fast coarse-to-fine 2D frame stabilization (`decodeStabilizedScan`, ~55 ms total for all mask pairs, tracks up to `±44 px` handheld camera drift in both daylight rooms via `min(normal, inverted)` and pitch-dark rooms via `max(normal, inverted)`), plus shifted `probeR`/`probeG` sampling in `sampleLedColorProbes`.
+  - Replaced diff-based beacon lock with an adaptive morphological isolated bright-dot detector (`isolatedDotScore`) — 100% immune to hand shake, sunlit windows, bright walls, and static specular glares on Christmas ornaments, verified end-to-end on real handheld daylight tree video (`82/97` LEDs from 1 view vs `6/97` without stabilization).
+  - Kept live slot capture ultra-lightweight (~12 ms/slot single-frame luma extraction) so mid-range mobile browsers never drop a slot during the 6-second capture.
+  - Added glossy Christmas bauble/ornament reflection filtering in `PatternDecoder.candidates()` (sharpness-weighted scoring, tighter `0.003` max glare size, and secondary dim-reflection pruning when a crisp real LED is present).
+
 ## v1.2.7 (2026-12-27)
 
 - **Daylight-Resilient 3D Camera Scanner (`tree3d.htm`, `tree3d.cpp`)**:

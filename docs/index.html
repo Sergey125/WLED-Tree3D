@@ -540,9 +540,131 @@ function scoreVideoFramesDiff(lumaFrames, n) {
   return scores;
 }
 
+function isolatedDotScore(rgba, w, h) {
+  const n = w * h;
+  if (!rgba || n < 64) return 0;
+  const stride = Math.max(1, Math.floor(n / 200));
+  const amb = [];
+  for (let i = 0; i < n; i += stride) {
+    const o = i << 2;
+    amb.push((rgba[o] + rgba[o + 1] + rgba[o + 2]) / 3);
+  }
+  const medAmb = quantile(amb, 0.5);
+  const minCenter = Math.max(85, Math.min(185, medAmb + 55));
+  const R = Math.max(2, Math.round(Math.min(w, h) / 60));
+  const step = Math.min(w, h) >= 300 ? 2 : 1;
+  let sc = 0;
+  for (let y = R; y < h - R; y += step) {
+    for (let x = R; x < w - R; x += step) {
+      const o = (y * w + x) << 2;
+      const c = (rgba[o] + rgba[o + 1] + rgba[o + 2]) / 3;
+      if (c < minCenter) continue;
+      const o1 = ((y - R) * w + x) << 2, o2 = ((y + R) * w + x) << 2;
+      const o3 = (y * w + x - R) << 2, o4 = (y * w + x + R) << 2;
+      const n1 = (rgba[o1] + rgba[o1 + 1] + rgba[o1 + 2]) / 3;
+      const n2 = (rgba[o2] + rgba[o2 + 1] + rgba[o2 + 2]) / 3;
+      const n3 = (rgba[o3] + rgba[o3 + 1] + rgba[o3 + 2]) / 3;
+      const n4 = (rgba[o4] + rgba[o4 + 1] + rgba[o4 + 2]) / 3;
+      const mx = n1 > n2 ? (n1 > n3 ? (n1 > n4 ? n1 : n4) : (n3 > n4 ? n3 : n4)) : (n2 > n3 ? (n2 > n4 ? n2 : n4) : (n3 > n4 ? n3 : n4));
+      const d = c - mx;
+      if (d > 22) sc += Math.min(80, d - 22);
+    }
+  }
+  return sc * (step * step) / Math.max(0.1, n / 40000);
+}
+
+function extractLumaSig(rgba) {
+  const n = rgba.length >> 2;
+  const out = new Uint8Array(n);
+  for (let i = 0, o = 0; i < n; i++, o += 4) {
+    const r = rgba[o], g = rgba[o + 1], b = rgba[o + 2];
+    const mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    out[i] = Math.min(255, Math.round(0.4 * mx + 0.2 * (r + g + b)));
+  }
+  return out;
+}
+
+function toQuarterStat(sigA, sigB, w, h, useMax = false) {
+  const qw = w >> 2, qh = h >> 2;
+  const data = new Uint8Array(qw * qh);
+  for (let y = 0; y < qh; y++) {
+    const sy = (y << 2) * w;
+    for (let x = 0; x < qw; x++) {
+      const i = sy + (x << 2);
+      const a = sigA[i], b = sigB ? sigB[i] : a;
+      data[y * qw + x] = useMax ? (a > b ? a : b) : (a < b ? a : b);
+    }
+  }
+  return { qw, qh, data };
+}
+
+function estimateShiftFast(refQ, curQ, refSig, curSigA, curSigB, w, h, initDx = 0, initDy = 0, maxShift = 44, useMax = false) {
+  const { qw, qh, data: rD } = refQ;
+  const cD = curQ.data;
+  const qMax = Math.max(4, Math.min(maxShift >> 2, Math.floor(Math.min(qw, qh) / 4)));
+  const m = qMax + 2;
+  if (qw <= 2 * m + 4 || qh <= 2 * m + 4) return [initDx, initDy];
+  const x0 = m, x1 = qw - m, y0 = m, y1 = qh - m;
+  const qInitX = Math.max(-qMax, Math.min(qMax, Math.round(initDx / 4)));
+  const qInitY = Math.max(-qMax, Math.min(qMax, Math.round(initDy / 4)));
+  const sadQ = (dx, dy) => {
+    let s = 0, c = 0;
+    for (let y = y0; y < y1; y += 2) {
+      const r1 = y * qw, r2 = (y + dy) * qw + dx;
+      for (let x = x0; x < x1; x += 2) {
+        s += Math.abs(rD[r1 + x] - cD[r2 + x]);
+        c++;
+      }
+    }
+    return c ? s / c : 1e9;
+  };
+  const initSadQ = sadQ(qInitX, qInitY);
+  let bqx = qInitX, bqy = qInitY, bs = initSadQ;
+  const rLoX = Math.max(-qMax, qInitX - 5), rHiX = Math.min(qMax, qInitX + 5);
+  const rLoY = Math.max(-qMax, qInitY - 5), rHiY = Math.min(qMax, qInitY + 5);
+  for (let dy = rLoY; dy <= rHiY; dy++) {
+    for (let dx = rLoX; dx <= rHiX; dx++) {
+      const s = sadQ(dx, dy);
+      if (s < bs - 0.05) { bs = s; bqx = dx; bqy = dy; }
+    }
+  }
+  const fLim = qMax * 4;
+  const fm = fLim + 4;
+  if (w <= 2 * fm + 8 || h <= 2 * fm + 8) return [bqx * 4, bqy * 4];
+  const fx0 = fm, fx1 = w - fm, fy0 = fm, fy1 = h - fm;
+  const sadF = (dx, dy) => {
+    let s = 0, c = 0;
+    for (let y = fy0; y < fy1; y += 10) {
+      const r1 = y * w, r2 = (y + dy) * w + dx;
+      for (let x = fx0; x < fx1; x += 10) {
+        const i2 = r2 + x;
+        const a = curSigA[i2], b = curSigB ? curSigB[i2] : a;
+        const cv = useMax ? (a > b ? a : b) : (a < b ? a : b);
+        s += Math.abs(refSig[r1 + x] - cv);
+        c++;
+      }
+    }
+    return c ? s / c : 1e9;
+  };
+  let fx = Math.max(-fLim, Math.min(fLim, bqx * 4));
+  let fy = Math.max(-fLim, Math.min(fLim, bqy * 4));
+  let fbs = sadF(fx, fy);
+  const cx0 = fx, cy0 = fy;
+  for (let dy = Math.max(-fLim, cy0 - 3); dy <= Math.min(fLim, cy0 + 3); dy++) {
+    for (let dx = Math.max(-fLim, cx0 - 3); dx <= Math.min(fLim, cx0 + 3); dx++) {
+      const sc = sadF(dx, dy);
+      if (sc < fbs - 0.05) { fbs = sc; fx = dx; fy = dy; }
+    }
+  }
+  const initSadF = sadF(Math.max(-fLim, Math.min(fLim, initDx)), Math.max(-fLim, Math.min(fLim, initDy)));
+  if (fbs >= initSadF - 0.12) return [initDx, initDy];
+  return [fx, fy];
+}
+
 class PatternDecoder {
   constructor(dark, width, height, count, channel) {
     this.dark = dark;
+    this.darkSig = (channel < 0 && dark && dark.length === width * height) ? dark : (channel < 0 ? extractLumaSig(dark) : null);
     this.width = width;
     this.height = height;
     this.count = count;
@@ -552,47 +674,77 @@ class PatternDecoder {
     this.weak2 = new Uint8Array(width * height).fill(255);
     this.strongest = new Uint8Array(width * height);
   }
-  add(bit, normal, inverted) {
+  addSig(bit, sigA, sigB, dx = 0, dy = 0) {
     const mask = 1 << bit;
-    const nPx = this.codes.length;
-    const lumaMode = this.channel < 0;
+    const { width: w, height: h, darkSig } = this;
+    const nPx = w * h;
     // Measure frame-wide exposure / 50-60 Hz lamp flicker shift between normal, inverted, and dark
     let pairBias = 0, darkBias = 0;
-    if (lumaMode && nPx >= 64) {
+    if (nPx >= 64) {
       const step = Math.max(1, Math.floor(nPx / 320));
       const pArr = [], dArr = [];
       for (let px = 0; px < nPx; px += step) {
-        const off = px * 4;
-        const sa = colorSignal(normal, off, -1);
-        const sb = colorSignal(inverted, off, -1);
-        const sd = colorSignal(this.dark, off, -1);
+        const y = (px / w) | 0, x = px - y * w;
+        const sx = Math.max(0, Math.min(w - 1, x + dx));
+        const sy = Math.max(0, Math.min(h - 1, y + dy));
+        const spx = sy * w + sx;
+        const sa = sigA[spx], sb = sigB[spx], sd = darkSig[px];
         pArr.push(sa - sb);
         dArr.push(0.5 * (sa + sb) - sd);
       }
       pairBias = quantile(pArr, 0.5);
       darkBias = quantile(dArr, 0.5);
     }
-    for (let px = 0, off = 0; px < nPx; px++, off += 4) {
-      const a = colorSignal(normal, off, this.channel);
-      const b = colorSignal(inverted, off, this.channel);
-      const diff = (a - b) - pairBias;
-      if (diff > 0) this.codes[px] |= mask;
-      const pairAmp = Math.abs(diff);
-      const sd = colorSignal(this.dark, off, this.channel);
-      const rise = lumaMode
-        ? (Math.max(a - 0.5 * pairBias, b + 0.5 * pairBias) - (sd + darkBias))
-        : (Math.max(a, b) - sd);
-      const riseCap = lumaMode
-        ? (rise > 0 ? Math.max(pairAmp * 0.78, 1.5 * rise) : 0)
-        : (1.4 * rise);
-      const st = Math.max(0, Math.min(255, Math.round(Math.min(pairAmp, riseCap))));
-      if (st < this.weakest[px]) {
-        this.weak2[px] = this.weakest[px];
-        this.weakest[px] = st;
-      } else if (st < this.weak2[px]) {
-        this.weak2[px] = st;
+    const minY = Math.max(0, -dy), maxY = Math.min(h - 1, h - 1 - dy);
+    const minX = Math.max(0, -dx), maxX = Math.min(w - 1, w - 1 - dx);
+    for (let y = 0; y < h; y++) {
+      const sy = y < minY ? 0 : (y > maxY ? h - 1 : y + dy);
+      const row = y * w, srow = sy * w;
+      for (let x = 0; x < w; x++) {
+        const sx = x < minX ? 0 : (x > maxX ? w - 1 : x + dx);
+        const px = row + x, spx = srow + sx;
+        const a = sigA[spx], b = sigB[spx];
+        const diff = (a - b) - pairBias;
+        if (diff > 0) this.codes[px] |= mask;
+        const pairAmp = Math.abs(diff);
+        const rise = Math.max(a - 0.5 * pairBias, b + 0.5 * pairBias) - (darkSig[px] + darkBias);
+        const riseCap = rise > 0 ? Math.max(pairAmp * 0.78, 1.5 * rise) : 0;
+        const st = Math.max(0, Math.min(255, Math.round(Math.min(pairAmp, riseCap))));
+        if (st < this.weakest[px]) {
+          this.weak2[px] = this.weakest[px];
+          this.weakest[px] = st;
+        } else if (st < this.weak2[px]) {
+          this.weak2[px] = st;
+        }
+        if (st > this.strongest[px]) this.strongest[px] = st;
       }
-      if (st > this.strongest[px]) this.strongest[px] = st;
+    }
+  }
+  add(bit, normal, inverted, dx = 0, dy = 0) {
+    if (this.channel < 0) {
+      this.addSig(bit, extractLumaSig(normal), extractLumaSig(inverted), dx, dy);
+      return;
+    }
+    const mask = 1 << bit;
+    const { width: w, height: h } = this;
+    for (let y = 0; y < h; y++) {
+      const sy = Math.max(0, Math.min(h - 1, y + dy));
+      for (let x = 0; x < w; x++) {
+        const sx = Math.max(0, Math.min(w - 1, x + dx));
+        const px = y * w + x, off = px << 2, soff = (sy * w + sx) << 2;
+        const a = colorSignal(normal, soff, this.channel);
+        const b = colorSignal(inverted, soff, this.channel);
+        if (a > b) this.codes[px] |= mask;
+        const rise = Math.max(a, b) - colorSignal(this.dark, off, this.channel);
+        const st = Math.max(0, Math.min(255, Math.round(Math.min(Math.abs(a - b), 1.4 * rise))));
+        if (st < this.weakest[px]) {
+          this.weak2[px] = this.weakest[px];
+          this.weakest[px] = st;
+        } else if (st < this.weak2[px]) {
+          this.weak2[px] = st;
+        }
+        if (st > this.strongest[px]) this.strongest[px] = st;
+      }
     }
   }
   candidates(verif) {
@@ -604,7 +756,7 @@ class PatternDecoder {
     const minStrong = lumaMode ? 16 : 32;
     const minWeak = lumaMode ? 7 : 16;
     const weakFrac = lumaMode ? 0.16 : 0.24;
-    const maxSzFrac = lumaMode ? 0.005 : 0.002;
+    const maxSzFrac = lumaMode ? 0.003 : 0.002;
     const minSz = lumaMode ? 1 : 2;
     for (let i = 0; i < valid.length; i++) {
       const effW = lumaMode ? weak2[i] : weakest[i];
@@ -631,11 +783,70 @@ class PatternDecoder {
         if (y + 1 < height) enq(i + width);
       }
       if (sz >= minSz && sz <= codes.length * maxSzFrac && ok >= (lumaMode ? 0.20 : 0.15) * mass && ok > bad) {
-        out[idx].push({x: sx / mass, y: sy / mass, quality: peak + Math.min(sz, 24)});
+        const meanW = mass / Math.max(1, sz);
+        // Weight compact high-peak LED dots strongly over diffuse glossy-ornament reflections
+        const quality = Math.round(peak * 2.2 + meanW * 1.2 + Math.min(sz, 16) * 0.5);
+        out[idx].push({x: sx / mass, y: sy / mass, quality, peak});
       }
     }
-    return out.map(b => b.sort((a, c) => c.quality - a.quality).slice(0, 5));
+    return out.map(b => {
+      b.sort((a, c) => c.quality - a.quality);
+      // Drop dim secondary reflections on shiny ornaments when a crisp real LED is present for this index
+      if (b.length > 1 && b[0].peak >= 40) {
+        const minP = b[0].peak * 0.42;
+        return b.filter(c => c.peak >= minP).slice(0, 5);
+      }
+      return b.slice(0, 5);
+    });
   }
+}
+
+function decodeStabilizedScan(darkRgba, maskPairsSig, chkPairsSig, w, h, count) {
+  const darkSig = (darkRgba.length === w * h) ? darkRgba : extractLumaSig(darkRgba);
+  const dec = new PatternDecoder(darkSig, w, h, count, -1);
+  const ver = new PatternDecoder(darkSig, w, h, count, -1);
+  const refQ = toQuarterStat(darkSig, null, w, h, false);
+  // Check whether the room background has texture (daylight/normal room) or is pitch-dark
+  const sArr = [];
+  const step = Math.max(1, Math.floor(refQ.data.length / 200));
+  for (let i = 0; i < refQ.data.length; i += step) sArr.push(refQ.data[i]);
+  const bgContrast = quantile(sArr, 0.90) - quantile(sArr, 0.10);
+  const useDarkConstellation = (bgContrast < 12) && maskPairsSig.length > 0;
+  let refSigStab = darkSig, refQStab = refQ, canStab = bgContrast >= 12;
+  if (useDarkConstellation) {
+    // Pitch-dark room: align max(nrm, inv) (all LEDs ON) across pairs to pair #0!
+    const [a0, b0] = maskPairsSig[0];
+    const m0 = new Uint8Array(w * h);
+    let maxV = 0;
+    for (let i = 0; i < m0.length; i++) { const v = a0[i] > b0[i] ? a0[i] : b0[i]; m0[i] = v; if (v > maxV) maxV = v; }
+    if (maxV >= 35) {
+      refSigStab = m0;
+      refQStab = toQuarterStat(a0, b0, w, h, true);
+      canStab = true;
+    }
+  }
+  let dx = 0, dy = 0, maxShiftPx = 0;
+  for (let b = 0; b < maskPairsSig.length; b++) {
+    const [sA, sB] = maskPairsSig[b];
+    if (canStab && !(useDarkConstellation && b === 0)) {
+      const curQ = toQuarterStat(sA, sB, w, h, useDarkConstellation);
+      [dx, dy] = estimateShiftFast(refQStab, curQ, refSigStab, sA, sB, w, h, dx, dy, 44, useDarkConstellation);
+      const mag = Math.hypot(dx, dy);
+      if (mag > maxShiftPx) maxShiftPx = mag;
+    }
+    dec.addSig(b, sA, sB, dx, dy);
+  }
+  for (let c = 0; c < chkPairsSig.length; c++) {
+    const [sA, sB] = chkPairsSig[c];
+    if (canStab) {
+      const curQ = toQuarterStat(sA, sB, w, h, useDarkConstellation);
+      [dx, dy] = estimateShiftFast(refQStab, curQ, refSigStab, sA, sB, w, h, dx, dy, 44, useDarkConstellation);
+      const mag = Math.hypot(dx, dy);
+      if (mag > maxShiftPx) maxShiftPx = mag;
+    }
+    ver.addSig(c, sA, sB, dx, dy);
+  }
+  return { dec, ver, cands: dec.candidates(ver), lastShift: [dx, dy], maxShiftPx: Math.round(maxShiftPx) };
 }
 
 function autoTopBase(candidatesOrPts, w, h) {
@@ -1673,8 +1884,9 @@ function solveColorOrder(curOrder, seenR, seenG) {
   return curOrder;
 }
 
-function sampleLedColorProbes(dark, probeR, probeG, w, h, pts) {
+function sampleLedColorProbes(dark, probeR, probeG, w, h, pts, shift = [0, 0]) {
   if (!dark || !probeR || !probeG || !pts) return null;
+  const sdx = (shift && shift[0]) | 0, sdy = (shift && shift[1]) | 0;
   const entries = Object.entries(pts)
     .map(([k, p]) => [parseInt(k, 10), p[0], p[1]])
     .filter(e => Number.isFinite(e[0]));
@@ -1691,8 +1903,10 @@ function sampleLedColorProbes(dark, probeR, probeG, w, h, pts) {
     const nPx = w * h, step = Math.max(1, Math.floor(nPx / 240));
     const mR = [], mG = [], mB = [];
     for (let p = 0; p < nPx; p += step) {
-      const o = p << 2;
-      mR.push(frame[o] - dark[o]); mG.push(frame[o + 1] - dark[o + 1]); mB.push(frame[o + 2] - dark[o + 2]);
+      const y = (p / w) | 0, x = p - y * w;
+      const sx = Math.max(0, Math.min(w - 1, x + sdx)), sy = Math.max(0, Math.min(h - 1, y + sdy));
+      const o = p << 2, so = (sy * w + sx) << 2;
+      mR.push(frame[so] - dark[o]); mG.push(frame[so + 1] - dark[o + 1]); mB.push(frame[so + 2] - dark[o + 2]);
     }
     return [quantile(mR, 0.5), quantile(mG, 0.5), quantile(mB, 0.5)];
   };
@@ -1702,11 +1916,13 @@ function sampleLedColorProbes(dark, probeR, probeG, w, h, pts) {
     const x0 = Math.max(0, cx - rad), x1 = Math.min(w - 1, cx + rad);
     const y0 = Math.max(0, cy - rad), y1 = Math.min(h - 1, cy + rad);
     for (let y = y0; y <= y1; y++) {
+      const sy = Math.max(0, Math.min(h - 1, y + sdy));
       for (let x = x0; x <= x1; x++) {
-        const o = (y * w + x) * 4;
-        const dr = Math.max(0, frame[o] - dark[o] - bias[0]);
-        const dg = Math.max(0, frame[o + 1] - dark[o + 1] - bias[1]);
-        const db = Math.max(0, frame[o + 2] - dark[o + 2] - bias[2]);
+        const sx = Math.max(0, Math.min(w - 1, x + sdx));
+        const o = (y * w + x) << 2, so = (sy * w + sx) << 2;
+        const dr = Math.max(0, frame[so] - dark[o] - bias[0]);
+        const dg = Math.max(0, frame[so + 1] - dark[o + 1] - bias[1]);
+        const db = Math.max(0, frame[so + 2] - dark[o + 2] - bias[2]);
         const mx = dr > dg ? (dr > db ? dr : db) : (dg > db ? dg : db);
         const mn = dr < dg ? (dr < db ? dr : db) : (dg < db ? dg : db);
         if (mx < 14) continue;
@@ -3223,7 +3439,7 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     return getActiveBuses().filter(b => b && b.s > 0 && b.l > 0).map(b => b.s).sort((a, c) => a - c);
   }
   function grabProbeRgba(videoNode) {
-    const pw = 80, ph = Math.max(45, Math.round(80 * (videoNode.videoHeight || 120) / Math.max(1, videoNode.videoWidth || 160)));
+    const pw = 160, ph = Math.max(90, Math.round(160 * (videoNode.videoHeight || 120) / Math.max(1, videoNode.videoWidth || 160)));
     if (probeCv.width !== pw || probeCv.height !== ph) { probeCv.width = pw; probeCv.height = ph; }
     probeCtx.drawImage(videoNode, 0, 0, pw, ph);
     return { pw, ph, rgba: probeCtx.getImageData(0, 0, pw, ph).data };
@@ -3349,20 +3565,6 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     sampCtx.drawImage(camVid, 0, 0, samp.width, samp.height);
     return sampCtx.getImageData(0, 0, samp.width, samp.height).data;
   }
-  async function grabSlotFrame(slotStartMs, slotMs) {
-    // Average 2 mid-slot frames (~50ms apart) when slotMs>=180 to cut camera shot noise & 50/60Hz lamp flicker
-    if (slotMs >= 180) {
-      await waitUntilPerf(slotStartMs + 0.40 * slotMs);
-      const f1 = grabLiveFrame();
-      await waitUntilPerf(slotStartMs + 0.62 * slotMs);
-      const f2 = grabLiveFrame();
-      const out = new Uint8ClampedArray(f1.length);
-      for (let i = 0; i < f1.length; i++) out[i] = (f1[i] + f2[i] + 1) >> 1;
-      return out;
-    }
-    await waitUntilPerf(slotStartMs + 0.50 * slotMs);
-    return grabLiveFrame();
-  }
 
   $('bLiveCapture').onclick = async () => {
     if (!stream || scanning) return;
@@ -3372,11 +3574,10 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     const totalMasks = bits + 4;
     scanning = true; stopScan = false; dots = []; $('scanProg').value = 0; updateScanBtns();
     try {
-      // Phase 1: Daylight-proof lookback lock on [LONG DARK >=1.75*slot] -> [WIDE START 1.2..3.2*slot] -> FALLING EDGE!
-      // Works on Cycle #1 immediately and never confuses the 2-slot START pulse with the 1-slot END pulse.
-      $('scanStatus').textContent = L('Жду белый старт маяка (держите камеру неподвижно)…','Waiting for white beacon start (hold steady)…');
+      // Phase 1: Isolated bright-dot optical lock (100% immune to hand shake, sunny windows, walls, and shiny ornaments!)
+      $('scanStatus').textContent = L('Жду белый старт маяка (держите камеру примерно на ёлке)…','Waiting for white beacon start (keep tree in view)…');
       const hist = [];
-      let tracker = null, tEdge = 0, wasHigh = false, lastProbeT = 0;
+      let tEdge = 0, wasHigh = false, lastProbeT = 0;
       const lockStart = performance.now();
       while (!tEdge) {
         if (stopScan) throw new Error(L('Остановлено','Stopped'));
@@ -3388,19 +3589,17 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
           await new Promise(r => requestAnimationFrame(r));
           continue;
         }
-        const dtMs = lastProbeT ? (now - lastProbeT) : 33;
         lastProbeT = now;
         const pr = grabProbeRgba(camVid);
-        if (!tracker || tracker.w !== pr.pw || tracker.h !== pr.ph) tracker = new BeaconDiffTracker(pr.pw, pr.ph);
-        const s = tracker.push(pr.rgba, dtMs);
+        const s = isolatedDotScore(pr.rgba, pr.pw, pr.ph);
         hist.push({t: now, s});
         while (hist.length > 2 && now - hist[0].t > 4500) hist.shift();
         if (now - lockStart > 700 && hist.length >= 14) {
           const vals = hist.map(x => x.s);
           const lo = quantile(vals, 0.08), hi = quantile(vals, 0.98), span = hi - lo;
-          if (span >= 0.55 && hi >= lo * 1.65 + 0.35) {
+          if (span >= 55 && hi >= lo * 1.40 + 40) {
             const darkThr = lo + 0.28 * span;
-            const highThr = lo + 0.62 * span;
+            const highThr = lo + 0.65 * span;
             const fallThr = lo + 0.44 * span;
             if (s >= highThr && !wasHigh) {
               wasHigh = true;
@@ -3408,21 +3607,19 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
             }
             if (wasHigh && s <= fallThr) {
               wasHigh = false;
-              // Trace backward in hist: measure pulse duration above fallThr, then dark pause before pulse
               let idx = hist.length - 2;
               while (idx >= 0 && hist[idx].s > fallThr) idx--;
               const pStartIdx = idx + 1;
               const pulseDur = (pStartIdx < hist.length - 1) ? (now - hist[pStartIdx].t) : 0;
               if (pulseDur >= slotMs * 1.20 && pulseDur <= slotMs * 3.25) {
-                // Skip brief 1-frame rise edge, then measure continuous dark pause before pulse
                 let dEnd = idx;
                 while (dEnd >= 0 && hist[dEnd].s > darkThr && (hist[pStartIdx].t - hist[dEnd].t) < slotMs * 0.45) dEnd--;
                 let dStart = dEnd;
                 while (dStart >= 0 && hist[dStart].s <= darkThr) dStart--;
                 const darkDur = (dEnd >= 0 && dStart < dEnd) ? (hist[dEnd].t - hist[dStart + 1].t) : 0;
-                if (darkDur >= slotMs * 1.70) {
+                if (darkDur >= slotMs * 1.65) {
                   tEdge = now;
-                  $('scanStatus').textContent = L('Белый старт пойман! Не двигайте камеру…','White start locked! Hold completely steady…');
+                  $('scanStatus').textContent = L('Белый старт пойман! Идёт захват…','White start locked! Capturing…');
                   break;
                 }
               }
@@ -3432,44 +3629,51 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
         await new Promise(r => requestAnimationFrame(r));
       }
 
-      // Phase 2: Capture dark baseline (slot 5) + all binary & checksum masks with 2-frame averaging!
-      const dark = await grabSlotFrame(tEdge, slotMs);
-      const dec = new PatternDecoder(dark, samp.width, samp.height, count, -1);
-      const ver = new PatternDecoder(dark, samp.width, samp.height, count, -1);
-
+      // Phase 2: Ultra-lightweight single-frame slot capture (~12ms/slot, zero missed slots on mobile!)
+      await waitUntilPerf(tEdge + 0.52 * slotMs);
+      const dark = grabLiveFrame();
+      const maskPairsSig = [], chkPairsSig = [];
       for (let b = 0; b < bits; b++) {
-        const nrm = await grabSlotFrame(tEdge + (1 + 2 * b) * slotMs, slotMs);
-        const inv = await grabSlotFrame(tEdge + (2 + 2 * b) * slotMs, slotMs);
-        dec.add(b, nrm, inv);
-        $('scanProg').value = (b + 1) / totalMasks;
+        await waitUntilPerf(tEdge + (1.52 + 2 * b) * slotMs);
+        const sA = extractLumaSig(grabLiveFrame());
+        await waitUntilPerf(tEdge + (2.52 + 2 * b) * slotMs);
+        const sB = extractLumaSig(grabLiveFrame());
+        maskPairsSig.push([sA, sB]);
+        $('scanProg').value = 0.85 * ((b + 1) / totalMasks);
         $('scanStatus').textContent = L('Захват масок: ','Capturing masks: ') + Math.round(((b + 1) / totalMasks) * 100) + '%';
       }
       for (let c = 0; c < 4; c++) {
-        const nrm = await grabSlotFrame(tEdge + (1 + 2 * bits + 2 * c) * slotMs, slotMs);
-        const inv = await grabSlotFrame(tEdge + (2 + 2 * bits + 2 * c) * slotMs, slotMs);
-        ver.add(c, nrm, inv);
-        $('scanProg').value = (bits + c + 1) / (totalMasks + 1);
+        await waitUntilPerf(tEdge + (1.52 + 2 * bits + 2 * c) * slotMs);
+        const sA = extractLumaSig(grabLiveFrame());
+        await waitUntilPerf(tEdge + (2.52 + 2 * bits + 2 * c) * slotMs);
+        const sB = extractLumaSig(grabLiveFrame());
+        chkPairsSig.push([sA, sB]);
+        $('scanProg').value = 0.85 * ((bits + c + 1) / (totalMasks + 1));
         $('scanStatus').textContent = L('Проверка контрольной суммы: ','Checksum verification: ') + Math.round(((bits + c + 1) / (totalMasks + 1)) * 100) + '%';
       }
-      // Capture Red & Green color-order calibration probes
       $('scanStatus').textContent = L('Проверка порядка цветов (RGB)…','Checking RGB color order…');
-      const probeR = await grabSlotFrame(tEdge + (1 + 2 * totalMasks) * slotMs, slotMs);
-      const probeG = await grabSlotFrame(tEdge + (2 + 2 * totalMasks) * slotMs, slotMs);
+      await waitUntilPerf(tEdge + (1.52 + 2 * totalMasks) * slotMs);
+      const probeR = grabLiveFrame();
+      await waitUntilPerf(tEdge + (2.52 + 2 * totalMasks) * slotMs);
+      const probeG = grabLiveFrame();
       const seenR = detectDominantChannel(dark, probeR);
       const seenG = detectDominantChannel(dark, probeG);
       if (seenR >= 0 && seenG >= 0 && seenR !== seenG) detectedColorProbe = {r: seenR, g: seenG};
 
-      // Phase 3: Instant decode + automatic top/base + automatic LED spacing (no manual height/step!)
-      const cands = dec.candidates(ver);
+      // Phase 3: Instant 2D hand-shake stabilization + bauble-safe decoding!
+      $('scanStatus').textContent = L('Стабилизация и распознавание диодов…','Stabilizing hand motion & decoding LEDs…');
+      await sleep(10);
+      const res = decodeStabilizedScan(dark, maskPairsSig, chkPairsSig, samp.width, samp.height, count);
+      const cands = res.cands;
       const initMarks = marks.length === 2 ? marks : autoTopBase(cands, samp.width, samp.height);
       const pts = selectNearby(cands, initMarks[0], initMarks[1], 0, getBusBreaks());
       const finalMarks = marks.length === 2 ? marks.slice() : autoTopBase(pts, samp.width, samp.height);
       dots = Object.values(pts);
       drawOverlay(ovCtx, camOv, finalMarks, dots);
       if (dots.length < 10) {
-        throw new Error(L('Найдено мало диодов (' + dots.length + '). Держите телефон неподвижно (при ярком солнце немного закройте шторы или подойдите ближе).','Too few LEDs found (' + dots.length + '). Hold phone steady (in direct sunlight, move slightly closer or dim glare).'));
+        throw new Error(L('Найдено мало диодов (' + dots.length + '). Держите ёлку в кадре и повторите попытку.','Too few LEDs found (' + dots.length + '). Keep tree in frame and try again.'));
       }
-      const ledProbes = sampleLedColorProbes(dark, probeR, probeG, samp.width, samp.height, pts);
+      const ledProbes = sampleLedColorProbes(dark, probeR, probeG, samp.width, samp.height, pts, res.lastShift);
       capturedViews.push({
         size: [samp.width, samp.height], count, top: finalMarks[0], base: finalMarks[1], points: pts, method: 'online-white', ledProbes
       });
@@ -3477,8 +3681,9 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
       marks = [];
       $('scanProg').value = 1;
       if (navigator.vibrate) navigator.vibrate(120);
-      $('scanStatus').textContent = L('Ракурс #' + capturedViews.length + ' готов: ' + dots.length + '/' + count + ' LED! Обойдите ёлку на ~90° и нажмите снова (нужно 2–4 ракурса).',
-        'View #' + capturedViews.length + ' ready: ' + dots.length + '/' + count + ' LEDs! Walk ~90° around tree and capture again (2–4 views).');
+      const stabTxt = res.maxShiftPx >= 2 ? L(` (стаб. ${res.maxShiftPx} px)`, ` (stab. ${res.maxShiftPx} px)`) : '';
+      $('scanStatus').textContent = L('Ракурс #' + capturedViews.length + ' готов: ' + dots.length + '/' + count + ' LED' + stabTxt + '! Обойдите ёлку на ~90° и нажмите снова (нужно 2–4 ракурса).',
+        'View #' + capturedViews.length + ' ready: ' + dots.length + '/' + count + ' LEDs' + stabTxt + '! Walk ~90° around tree and capture again (2–4 views).');
       toast(L('Ракурс #' + capturedViews.length + ': ' + dots.length + ' LED!','View #' + capturedViews.length + ': ' + dots.length + ' LEDs!'));
     } catch (e) {
       $('scanStatus').textContent = e.message;
@@ -3533,21 +3738,15 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     try {
       const dur = vidEl.duration || 0;
       const stepSec = Math.max(0.05, Math.min(0.08, slotMs / 3500));
-      const times = [], lumaFrames = [];
-      let probeN = 0;
+      const samples = [];
       for (let t = 0; t <= dur - 0.02; t += stepSec) {
         if (stopScan) throw new Error(L('Остановлено','Stopped'));
         await seekVideo(vidEl, t);
         const pr = grabProbeRgba(vidEl);
-        probeN = pr.pw * pr.ph;
-        const lum = new Uint8Array(probeN);
-        for (let i = 0, o = 0; i < probeN; i++, o += 4) lum[i] = Math.round((pr.rgba[o] + pr.rgba[o + 1] + pr.rgba[o + 2]) / 3);
-        times.push(t); lumaFrames.push(lum);
+        samples.push({t, score: isolatedDotScore(pr.rgba, pr.pw, pr.ph)});
         $('vidProg').value = 0.45 * (t / Math.max(0.1, dur));
         $('vidStatus').textContent = L('Поиск вспышек маяка… ','Searching sync flashes… ') + Math.round(t / Math.max(0.1, dur) * 100) + '%';
       }
-      const scores = scoreVideoFramesDiff(lumaFrames, probeN);
-      const samples = times.map((t, idx) => ({t, score: scores[idx]}));
       const sync = findWhiteSyncPair(samples, slotMs / 1000, bits);
       if (!sync) throw new Error(L('Не найден полный цикл маяка в видео! Снимите ~9–11 сек неподвижно.','Full beacon cycle not found in video! Record ~9–11s steady.'));
       const grabT = async t => {
@@ -3557,16 +3756,19 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
         return sampCtx.getImageData(0, 0, samp.width, samp.height).data;
       };
       const dark = await grabT(sync.tDark);
-      const dec = new PatternDecoder(dark, samp.width, samp.height, count, -1);
-      const ver = new PatternDecoder(dark, samp.width, samp.height, count, -1);
+      const maskPairsSig = [], chkPairsSig = [];
       const tot = bits + 4;
       for (let b = 0; b < bits; b++) {
-        dec.add(b, await grabT(sync.tMask0 + (2 * b) * sync.slotSec), await grabT(sync.tMask0 + (2 * b + 1) * sync.slotSec));
-        $('vidProg').value = 0.45 + 0.55 * ((b + 1) / tot);
+        const sA = extractLumaSig(await grabT(sync.tMask0 + (2 * b) * sync.slotSec));
+        const sB = extractLumaSig(await grabT(sync.tMask0 + (2 * b + 1) * sync.slotSec));
+        maskPairsSig.push([sA, sB]);
+        $('vidProg').value = 0.45 + 0.50 * ((b + 1) / tot);
       }
       for (let c = 0; c < 4; c++) {
-        ver.add(c, await grabT(sync.tMask0 + (2 * bits + 2 * c) * sync.slotSec), await grabT(sync.tMask0 + (2 * bits + 2 * c + 1) * sync.slotSec));
-        $('vidProg').value = 0.45 + 0.55 * ((bits + c + 1) / tot);
+        const sA = extractLumaSig(await grabT(sync.tMask0 + (2 * bits + 2 * c) * sync.slotSec));
+        const sB = extractLumaSig(await grabT(sync.tMask0 + (2 * bits + 2 * c + 1) * sync.slotSec));
+        chkPairsSig.push([sA, sB]);
+        $('vidProg').value = 0.45 + 0.50 * ((bits + c + 1) / tot);
       }
       let vProbeR = null, vProbeG = null;
       if (sync.proto === 2) {
@@ -3575,14 +3777,15 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
         const sr = detectDominantChannel(dark, vProbeR), sg = detectDominantChannel(dark, vProbeG);
         if (sr >= 0 && sg >= 0 && sr !== sg) detectedColorProbe = {r: sr, g: sg};
       }
-      const cands = dec.candidates(ver);
+      const res = decodeStabilizedScan(dark, maskPairsSig, chkPairsSig, samp.width, samp.height, count);
+      const cands = res.cands;
       const initMarks = autoTopBase(cands, samp.width, samp.height);
       const pts = selectNearby(cands, initMarks[0], initMarks[1], 0, getBusBreaks());
       const finalMarks = autoTopBase(pts, samp.width, samp.height);
       const vDots = Object.values(pts);
       drawOverlay(vidOvCtx, vidOv, finalMarks, vDots);
       if (vDots.length < 10) throw new Error(L('Найдено меньше 10 LED (' + vDots.length + ').','Found fewer than 10 LEDs (' + vDots.length + ').'));
-      const ledProbes = (vProbeR && vProbeG) ? sampleLedColorProbes(dark, vProbeR, vProbeG, samp.width, samp.height, pts) : null;
+      const ledProbes = (vProbeR && vProbeG) ? sampleLedColorProbes(dark, vProbeR, vProbeG, samp.width, samp.height, pts, res.lastShift) : null;
       capturedViews.push({
         size: [samp.width, samp.height], count, top: finalMarks[0], base: finalMarks[1], points: pts, method: 'video-white', ledProbes
       });

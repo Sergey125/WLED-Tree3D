@@ -722,4 +722,107 @@ describe('Tree3D Core JS', () => {
     const strip2Cnt = mapAuto.points.filter(p => p.index >= 40).length;
     assert(strip1Cnt >= 36 && strip2Cnt >= 36, `Expected both strips recovered (got ${strip1Cnt} & ${strip2Cnt})`);
   });
+
+  it('stabilizes handheld drift (daylight & pitch-dark), locks via isolatedDotScore, and rejects glossy Christmas ornament reflections', () => {
+    const W = 240, H = 200, N = 36, bits = 6;
+    const ledXY = [];
+    for (let i = 0; i < N; i++) {
+      const row = Math.floor(i / 6), col = (row % 2 === 0) ? (i % 6) : (5 - (i % 6));
+      ledXY.push([55 + col * 24, 30 + row * 26]);
+    }
+    // Render textured daylight room + sunny window + 3 glossy ornaments (static specular glares + dynamic mirrored reflections of nearby LEDs!)
+    // shifted by handheld camera drift (dx, dy)
+    const renderDaylightBaubles = (litFn, dx, dy) => {
+      const buf = new Uint8Array(W * H * 4);
+      for (let y = 0; y < H; y++) {
+        const sy = Math.max(0, Math.min(H - 1, y - dy));
+        for (let x = 0; x < W; x++) {
+          const sx = Math.max(0, Math.min(W - 1, x - dx));
+          const o = (y * W + x) * 4;
+          // Textured room wallpaper + dark green tree triangle + sunny window on left
+          let r = 135 + ((sx >> 3) & 1) * 14, g = 140 + ((sy >> 3) & 1) * 12, b = 138;
+          if (sx < 38) { r = 248; g = 246; b = 242; } // sunny window
+          else if (Math.abs(sx - 115) < 15 + (sy - 15) * 0.48 && sy >= 15 && sy <= 185) {
+            r = 38 + ((sx * 7 + sy * 13) % 15);
+            g = 68 + ((sx * 11 + sy * 5) % 20);
+            b = 34 + ((sx * 3 + sy * 9) % 12);
+          }
+          // Glossy ornaments with bright static specular highlights
+          for (const [bx, by] of [[92, 72], [142, 118], [104, 148]]) {
+            const d2 = (sx - bx) * (sx - bx) + (sy - by) * (sy - by);
+            if (d2 <= 64) { r = 180; g = 30; b = 30; }
+            if (d2 <= 4) { r = 245; g = 240; b = 235; } // constant bright specular dot on bauble
+          }
+          buf[o] = r; buf[o + 1] = g; buf[o + 2] = b; buf[o + 3] = 255;
+        }
+      }
+      for (let i = 0; i < N; i++) {
+        if (!litFn(i)) continue;
+        const cx = ledXY[i][0] + dx, cy = ledXY[i][1] + dy;
+        for (let oy = -2; oy <= 2; oy++) {
+          for (let ox = -2; ox <= 2; ox++) {
+            const x = cx + ox, y = cy + oy;
+            if (x < 0 || x >= W || y < 0 || y >= H) continue;
+            const d2 = ox * ox + oy * oy;
+            const amp = d2 === 0 ? 155 : (d2 <= 2 ? 110 : 55);
+            const o = (y * W + x) * 4;
+            buf[o] = Math.min(255, buf[o] + amp);
+            buf[o + 1] = Math.min(255, buf[o + 1] + amp);
+            buf[o + 2] = Math.min(255, buf[o + 2] + amp);
+          }
+        }
+        // Simulate dimmer mirrored reflection of LED i on nearby glossy bauble (offset by +11, +6 px)
+        if (i === 7 || i === 15 || i === 22) {
+          const rx = cx + 11, ry = cy + 6;
+          for (let oy = -2; oy <= 2; oy++) {
+            for (let ox = -2; ox <= 2; ox++) {
+              const x = rx + ox, y = ry + oy;
+              if (x < 0 || x >= W || y < 0 || y >= H) continue;
+              const amp = (ox === 0 && oy === 0) ? 45 : 28; // dimmer secondary reflection!
+              const o = (y * W + x) * 4;
+              buf[o] = Math.min(255, buf[o] + amp);
+              buf[o + 1] = Math.min(255, buf[o + 1] + amp);
+              buf[o + 2] = Math.min(255, buf[o + 2] + amp);
+            }
+          }
+        }
+      }
+      return buf;
+    };
+
+    // 1. Verify isolatedDotScore separates ALL-ON from DARK cleanly despite sunny window & glossy ornament glares
+    const sDark = core.isolatedDotScore(renderDaylightBaubles(() => false, 0, 0), W, H);
+    const sDarkShaken = core.isolatedDotScore(renderDaylightBaubles(() => false, 8, -4), W, H);
+    const sOn = core.isolatedDotScore(renderDaylightBaubles(() => true, 6, -3), W, H);
+    assert(sOn > Math.max(sDark, sDarkShaken) * 2.5 + 100, `isolatedDotScore failed with baubles: dark=${sDark.toFixed(0)} shaken=${sDarkShaken.toFixed(0)} on=${sOn.toFixed(0)}`);
+
+    // 2. Verify decodeStabilizedScan tracks 16px handheld drift & rejects bauble reflections!
+    const dark = renderDaylightBaubles(() => false, 0, 0);
+    const maskPairs = [], chkPairs = [];
+    for (let b = 0; b < bits; b++) {
+      const dx = Math.round(b * 1.6), dy = Math.round(b * 0.7);
+      maskPairs.push([
+        core.extractLumaSig(renderDaylightBaubles(i => ((i >> b) & 1) === 1, dx, dy)),
+        core.extractLumaSig(renderDaylightBaubles(i => ((i >> b) & 1) === 0, dx, dy))
+      ]);
+    }
+    for (let c = 0; c < 4; c++) {
+      const dx = Math.round((bits + c) * 1.6), dy = Math.round((bits + c) * 0.7);
+      chkPairs.push([
+        core.extractLumaSig(renderDaylightBaubles(i => ((core.ledChecksum(i) >> c) & 1) === 1, dx, dy)),
+        core.extractLumaSig(renderDaylightBaubles(i => ((core.ledChecksum(i) >> c) & 1) === 0, dx, dy))
+      ]);
+    }
+    const res = core.decodeStabilizedScan(dark, maskPairs, chkPairs, W, H, N);
+    assert(res.maxShiftPx >= 12, 'Expected stabilizer to track >=12px drift, got ' + res.maxShiftPx);
+    const marks = core.autoTopBase(res.cands, W, H);
+    const pts = core.selectNearby(res.cands, marks[0], marks[1], 0);
+    assert(Object.keys(pts).length >= 34, `Expected >=34/36 LEDs under 16px drift + baubles, got ${Object.keys(pts).length}`);
+    // Verify the 3 LEDs with glossy bauble reflections locked onto the TRUE LED coordinates, NOT the (+11,+6) bauble reflection!
+    for (const idx of [7, 15, 22]) {
+      assert(pts[idx], `LED ${idx} missing`);
+      const err = Math.hypot(pts[idx][0] - ledXY[idx][0], pts[idx][1] - ledXY[idx][1]);
+      assert(err < 2.0, `LED ${idx} snapped to bauble reflection instead of real LED! err=${err.toFixed(2)}`);
+    }
+  });
 });
