@@ -57,22 +57,26 @@ static bool tree3dInspectFile(const char* path, Tree3D::FileHeader& hdr, bool& f
   if (nLo >= 12 && maxX > minX + 0.05f && f.seek(sizeof(Tree3D::FileHeader))) {
     mx /= float(nLo);
     mz /= float(nLo);
-    float cxx = 0.0f, czz = 0.0f, cxz = 0.0f;
+    float cxx = 0.0f, czz = 0.0f, cxz = 0.0f, sx = 0.0f, sz = 0.0f;
     for (uint16_t i = 0; i < hdr.count; ++i) {
       if (f.read(reinterpret_cast<uint8_t*>(&pt), sizeof(pt)) != int(sizeof(pt))) break;
       if (!(pt.flags & Tree3D::FLAG_MAPPED)) continue;
       const float y = float(pt.y) * Tree3D::INV_COORD_SCALE;
       if (y < 0.78f) {
-        const float dx = float(pt.x) * Tree3D::INV_COORD_SCALE - mx;
-        const float dz = float(pt.z) * Tree3D::INV_COORD_SCALE - mz;
+        const float x = float(pt.x) * Tree3D::INV_COORD_SCALE;
+        const float z = float(pt.z) * Tree3D::INV_COORD_SCALE;
+        const float dx = x - mx, dz = z - mz;
         cxx += dx * dx; czz += dz * dz; cxz += dx * dz;
+        const float r = sqrtf(x * x + z * z);
+        if (r > 0.02f) { sx += x / r; sz += z / r; }
       }
     }
     const float tr = cxx + czz;
     const float disc = sqrtf(fmaxf(0.0f, (cxx - czz) * (cxx - czz) + 4.0f * cxz * cxz));
     const float l1 = 0.5f * (tr + disc);
     const float l2 = fmaxf(1e-7f, 0.5f * (tr - disc));
-    flatMode = sqrtf(l1 / l2) >= 1.75f;
+    const float rBar = sqrtf(sx * sx + sz * sz) / float(nLo);
+    flatMode = (sqrtf(l1 / l2) >= 1.65f) || (rBar >= 0.55f);
   }
   f.close();
   return true;
@@ -150,11 +154,22 @@ static bool tree3dCopyFile(const char* src, const char* dst) {
   return true;
 }
 
+static float tree3dHeaderScore(const Tree3D::FileHeader& h, uint16_t stripLen) {
+  const float denom = float(h.count ? h.count : (stripLen ? stripLen : 1u));
+  const float cov = (float(h.mappedCount) / denom) * 100.0f;
+  const float err = float(h.medianErrX100) * 0.01f;
+  const float errPen = (err > 1.0f) ? ((err - 1.0f) * 8.0f) : 0.0f;
+  return cov - errPen;
+}
+
 static bool tree3dIsBetterHeader(const Tree3D::FileHeader& cand, const Tree3D::FileHeader& ref, uint16_t stripLen) {
   if (stripLen > 0) {
     if (cand.count == stripLen && ref.count != stripLen) return true;
     if (cand.count != stripLen && ref.count == stripLen) return false;
   }
+  const float sCand = tree3dHeaderScore(cand, stripLen);
+  const float sRef  = tree3dHeaderScore(ref, stripLen);
+  if (fabsf(sCand - sRef) > 0.25f) return sCand > sRef;
   if (cand.mappedCount != ref.mappedCount) return cand.mappedCount > ref.mappedCount;
   if (ref.medianErrX100 == 0) return false;
   if (cand.medianErrX100 == 0) return true;
@@ -174,17 +189,25 @@ static void tree3dArchiveCurrent(const uint8_t* incomingData, size_t incomingLen
     tree3dCopyFile("/tree3d.bin", "/tree3d_best.bin");
   }
 
-  if (!tree3dFilesEqualPaths("/tree3d.bin", kTree3dHistPaths[1])) {
-    if (WLED_FS.exists(kTree3dHistPaths[kTree3dHistSlots])) {
-      WLED_FS.remove(kTree3dHistPaths[kTree3dHistSlots]);
+  // Full deduplication across b1..b4: if identical to an existing slot, promote it to b1 instead of duplicating
+  int dupSlot = -1;
+  for (int i = 1; i <= int(kTree3dHistSlots); ++i) {
+    if (tree3dFilesEqualPaths("/tree3d.bin", kTree3dHistPaths[i])) {
+      dupSlot = i;
+      break;
     }
-    for (int i = int(kTree3dHistSlots) - 1; i >= 1; --i) {
-      if (WLED_FS.exists(kTree3dHistPaths[i])) {
-        WLED_FS.rename(kTree3dHistPaths[i], kTree3dHistPaths[i + 1]);
-      }
-    }
-    tree3dCopyFile("/tree3d.bin", kTree3dHistPaths[1]);
   }
+  if (dupSlot == 1) return;
+  const int limit = (dupSlot > 1) ? dupSlot : int(kTree3dHistSlots);
+  if (WLED_FS.exists(kTree3dHistPaths[limit])) {
+    WLED_FS.remove(kTree3dHistPaths[limit]);
+  }
+  for (int i = limit - 1; i >= 1; --i) {
+    if (WLED_FS.exists(kTree3dHistPaths[i])) {
+      WLED_FS.rename(kTree3dHistPaths[i], kTree3dHistPaths[i + 1]);
+    }
+  }
+  tree3dCopyFile("/tree3d.bin", kTree3dHistPaths[1]);
 }
 
 struct Tree3DSeqState {
@@ -472,24 +495,55 @@ static void handleTree3DScan(AsyncWebServerRequest* request) {
     uint8_t lvl = request->hasParam(F("lvl")) ? uint8_t(request->getParam(F("lvl"))->value().toInt()) : 230u;
     if (lvl < 32u) lvl = 32u;
     realtimeLock(45000, REALTIME_MODE_GENERIC);
-    for (uint16_t i = 0; i < total; ++i) {
-      float x, y, z; bool mapped = false;
-      tree3dMap.getCoord(i, total, x, y, z, mapped);
-      if (!mapped) { setRealtimePixel(i, 0, 0, 0, 0); continue; }
-      if (useFlat) {
-        const float u = tree3dMap.mapSurfaceU(x, z, 0.0f);
-        if (u >= 0.35f && u <= 0.65f) setRealtimePixel(i, lvl, 0, 0, 0); // Sector 0: RED center
-        else if (u > 0.65f)           setRealtimePixel(i, 0, lvl, 0, 0); // Sector 1: GREEN right (+X)
-        else                          setRealtimePixel(i, 0, 0, lvl, 0); // Sector 2: BLUE left (-X)
-      } else {
+
+    uint16_t cntR = 0, cntG = 0, cntB = 0;
+    if (useFlat) {
+      // Compute true horizontal span directly along axis rotated by cDeg — NEVER fall back to
+      // tree3dMap.mapSurfaceU(x,z,0), which returned 0.5 (100% solid RED) whenever tree3dMap.flatMode was false!
+      const float rad = cDeg * 0.0174532925f;
+      const float ca = cosf(rad), sa = sinf(rad);
+      float minU = 1e9f, maxU = -1e9f;
+      for (uint16_t i = 0; i < total; ++i) {
+        float x, y, z; bool mapped = false;
+        tree3dMap.getCoord(i, total, x, y, z, mapped);
+        if (!mapped) continue;
+        const float rx = x * ca - z * sa;
+        if (rx < minU) minU = rx;
+        if (rx > maxU) maxU = rx;
+      }
+      const float span = maxU - minU;
+      const float pad = (span * 0.03f > 0.02f) ? (span * 0.03f) : 0.02f;
+      const float lo = minU - pad;
+      const float fullSpan = (span > 1e-4f) ? (span + 2.0f * pad) : 1.0f;
+      for (uint16_t i = 0; i < total; ++i) {
+        float x, y, z; bool mapped = false;
+        tree3dMap.getCoord(i, total, x, y, z, mapped);
+        if (!mapped) { setRealtimePixel(i, 0, 0, 0, 0); continue; }
+        const float rx = x * ca - z * sa;
+        const float u = Tree3DEffects::clamp01((rx - lo) / fullSpan);
+        if (u >= 0.35f && u <= 0.65f) { setRealtimePixel(i, lvl, 0, 0, 0); cntR++; } // Sector 0: RED center
+        else if (u > 0.65f)           { setRealtimePixel(i, 0, lvl, 0, 0); cntG++; } // Sector 1: GREEN right (+rx)
+        else                          { setRealtimePixel(i, 0, 0, lvl, 0); cntB++; } // Sector 2: BLUE left (-rx)
+      }
+    } else {
+      for (uint16_t i = 0; i < total; ++i) {
+        float x, y, z; bool mapped = false;
+        tree3dMap.getCoord(i, total, x, y, z, mapped);
+        if (!mapped) { setRealtimePixel(i, 0, 0, 0, 0); continue; }
         float d = Tree3DEffects::fastAtan2(x, z) * 57.2957795f - cDeg;
         while (d > 180.0f) d -= 360.0f;
         while (d < -180.0f) d += 360.0f;
-        if (fabsf(d) <= wDeg) setRealtimePixel(i, lvl, 0, 0, 0);     // Sector 0: RED
-        else if (d > 0.0f)    setRealtimePixel(i, 0, lvl, 0, 0);     // Sector 1: GREEN (+az)
-        else                  setRealtimePixel(i, 0, 0, lvl, 0);     // Sector 2: BLUE (-az)
+        if (fabsf(d) <= wDeg) { setRealtimePixel(i, lvl, 0, 0, 0); cntR++; } // Sector 0: RED
+        else if (d > 0.0f)    { setRealtimePixel(i, 0, lvl, 0, 0); cntG++; } // Sector 1: GREEN (+az)
+        else                  { setRealtimePixel(i, 0, 0, lvl, 0); cntB++; } // Sector 2: BLUE (-az)
       }
     }
+    strip.show();
+    AsyncResponseStream* res = request->beginResponseStream(FPSTR(CONTENT_TYPE_JSON));
+    res->printf_P(PSTR("{\"ok\":true,\"scanActive\":true,\"flat\":%s,\"r\":%u,\"g\":%u,\"b\":%u}"),
+      useFlat ? "true" : "false", unsigned(cntR), unsigned(cntG), unsigned(cntB));
+    request->send(res);
+    return;
   } else if (op == F("mask")) {
     const int bit = request->hasParam(F("bit")) ? request->getParam(F("bit"))->value().toInt() : 0;
     const int val = request->hasParam(F("val")) ? (request->getParam(F("val"))->value().toInt() ? 1 : 0) : 1;

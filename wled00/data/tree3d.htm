@@ -1635,7 +1635,7 @@ function reconstructViews(views, opts = {}) {
   // 8c. Resolve depth/left-right chirality using View 0's un-mirrored camera image!
   // On 360° trees with foliage occlusion, LEDs visible in View 0 sit on the front (+Z) hemisphere.
   const surf = analyzeMapSurface(finalPts);
-  if (has360 && surf.aspect < 1.75 && norm[0] && norm[0].map && norm[0].map.size >= 8) {
+  if (has360 && surf.aspect < 1.65 && norm[0] && norm[0].map && norm[0].map.size >= 8) {
     let zVis = 0, nVis = 0, zHid = 0, nHid = 0;
     for (const p of finalPts) {
       if (p.interpolated) continue;
@@ -1646,9 +1646,9 @@ function reconstructViews(views, opts = {}) {
       finalPts = finalPts.map(p => ({ ...p, xyz: [p.xyz[0], p.xyz[1], -p.xyz[2]] }));
     }
   }
-  // If LEDs form a front-only / half-cone matrix (aspect >= 1.75), snap the sheet flat along X with convex bulge facing +Z,
+  // If LEDs form a front-only / half-cone matrix (aspect >= 1.65), snap the sheet flat along X with convex bulge facing +Z,
   // then verify horizontal left-to-right chirality against View 0 (a 180° flip of a depth-reflected 2-view cloud mirrors X!).
-  if (surf.aspect >= 1.75) {
+  if (surf.aspect >= 1.65) {
     finalPts = alignFrontMatrix({ count, points: finalPts }).points;
     if (norm[0] && norm[0].map && norm[0].map.size >= 6) {
       let su = 0, sx = 0, cnt = 0;
@@ -2317,7 +2317,8 @@ function analyzeMapSurface(mapOrPts) {
   const l1 = 0.5 * (tr + disc), l2 = Math.max(1e-6, 0.5 * (tr - disc));
   const aspect = Math.sqrt(l1 / l2);
   const rBar = Math.hypot(sx, sz) / nLo;
-  const flatMode = (aspect >= 1.75) || (rBar >= 0.55);
+  const meanAzDeg = (rBar >= 0.15) ? Math.round(Math.atan2(sx, sz) * 180 / Math.PI) : 0;
+  const flatMode = (aspect >= 1.65) || (rBar >= 0.55);
   const pad = Math.max(0.02, (maxX - minX) * 0.03);
 
   // Compute rotation angle that aligns the front sheet's principal width along X with convex bulge facing +Z
@@ -2348,7 +2349,7 @@ function analyzeMapSurface(mapOrPts) {
   while (alignDeg <= -180) alignDeg += 360;
 
   return {
-    flatMode, aspect, rBar,
+    flatMode, aspect, rBar, meanAzDeg,
     minX: minX - pad, maxX: maxX + pad,
     alignDeg, medZ: quantile(zsAll, 0.5)
   };
@@ -2407,25 +2408,38 @@ function mapQualitySummary(info, surf) {
 function compassSectorConfig(map) {
   const surf = analyzeMapSurface(map);
   if (surf.flatMode) {
-    return { centerDeg: 0, halfWidthDeg: 30, flat: true, minX: surf.minX, maxX: surf.maxX, alignDeg: surf.alignDeg };
+    const aDeg = surf.alignDeg || 0;
+    return { centerDeg: aDeg, halfWidthDeg: 30, flat: true, minX: surf.minX, maxX: surf.maxX, alignDeg: aDeg };
   }
-  return { centerDeg: 0, halfWidthDeg: 60, flat: false };
+  return { centerDeg: surf.meanAzDeg || 0, halfWidthDeg: 60, flat: false };
 }
 
 function assignCompassSectors(map, cfg) {
   const sec = new Map();
+  const pts = (map && Array.isArray(map.points)) ? map.points : [];
   if (cfg && cfg.flat) {
-    const span = Math.max(1e-4, (cfg.maxX || 0.35) - (cfg.minX || -0.35));
-    const minX = cfg.minX !== undefined ? cfg.minX : -0.35;
-    for (const pt of ((map && map.points) || [])) {
-      const u = clamp01((pt.xyz[0] - minX) / span);
+    const rad = ((cfg.centerDeg !== undefined ? cfg.centerDeg : (cfg.alignDeg || 0)) * Math.PI) / 180;
+    const ca = Math.cos(rad), sa = Math.sin(rad);
+    let minU = Infinity, maxU = -Infinity;
+    for (const pt of pts) {
+      const rx = pt.xyz[0] * ca - pt.xyz[2] * sa;
+      if (rx < minU) minU = rx;
+      if (rx > maxU) maxU = rx;
+    }
+    const span = maxU - minU;
+    const pad = Math.max(0.02, span * 0.03);
+    const lo = minU - pad;
+    const fullSpan = (span > 1e-4) ? (span + 2 * pad) : 1;
+    for (const pt of pts) {
+      const rx = pt.xyz[0] * ca - pt.xyz[2] * sa;
+      const u = clamp01((rx - lo) / fullSpan);
       sec.set(pt.index, (u >= 0.35 && u <= 0.65) ? 0 : (u > 0.65 ? 1 : 2));
     }
     return sec;
   }
   const cDeg = (cfg && cfg.centerDeg) || 0;
   const wDeg = (cfg && cfg.halfWidthDeg) || 60;
-  for (const pt of ((map && map.points) || [])) {
+  for (const pt of pts) {
     let d = Math.atan2(pt.xyz[0], pt.xyz[2]) * 180 / Math.PI - cDeg;
     while (d > 180) d -= 360;
     while (d < -180) d += 360;
@@ -3536,6 +3550,7 @@ function parseExistingPlaylist(presetsObj, fxBase = 220, effNames = null) {
     sendTreeRgbWs(rgb, count);
   }
   $('bAutoCompass').onclick = e => {
+    if (e.target === $('fCompassPhoto')) return; // ignore bubbled synthetic click from <label> -> <input>
     if (!treeMap || !treeMap.points || !treeMap.points.length) return;
     if (treeInfo && treeInfo.pinRequired) {
       e.preventDefault();
@@ -3549,8 +3564,17 @@ function parseExistingPlaylist(presetsObj, fxBase = 220, effNames = null) {
     $('frontStatus').textContent = activeCompassCfg.flat
       ? L('Режим фронтальной матрицы: на ёлке включены СИНИЙ слева · КРАСНЫЙ по центру · ЗЕЛЁНЫЙ справа (45 сек) — сделайте 1 фото спереди…','Front-matrix mode: tree lit BLUE left · RED center · GREEN right (45s) — take 1 front photo…')
       : L('На ёлке включён 3-цветный RGB-компас (45 сек) — сделайте 1 фото с лицевой стороны…','3-color RGB compass lit on tree (45s) — take 1 photo from the front…');
-    fetch(apiBase + `/api/tree3d/scan?op=compass&flat=${activeCompassCfg.flat ? 1 : 0}&c=${activeCompassCfg.centerDeg}&w=${activeCompassCfg.halfWidthDeg}&lvl=230`, {method: 'POST'})
-      .then(r => { if (r.status === 401) { $('pinbar').classList.remove('hide'); toast(L('Введите PIN выше для включения компаса','Enter PIN above to start compass'), true); } })
+    fetch(apiBase + `/api/tree3d/scan?op=compass&flat=${activeCompassCfg.flat ? 1 : 0}&c=${activeCompassCfg.centerDeg}&w=${activeCompassCfg.halfWidthDeg}&lvl=230`, {method: 'POST', keepalive: true})
+      .then(async r => {
+        if (r.status === 401) { $('pinbar').classList.remove('hide'); toast(L('Введите PIN выше для включения компаса','Enter PIN above to start compass'), true); return; }
+        const j = await r.json().catch(() => null);
+        if (j && j.ok && (j.r !== undefined)) {
+          $('frontStatus').textContent = L(
+            `Компас включён (45 сек): СИНИЙ (${j.b}) · КРАСНЫЙ (${j.r}) · ЗЕЛЁНЫЙ (${j.g}) — сделайте 1 фото спереди…`,
+            `Compass lit (45s): BLUE (${j.b}) · RED (${j.r}) · GREEN (${j.g}) — take 1 front photo…`
+          );
+        }
+      })
       .catch(() => {});
   };
   $('fCompassPhoto').onchange = async e => {

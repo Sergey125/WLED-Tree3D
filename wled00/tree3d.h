@@ -171,7 +171,7 @@ public:
     const float l2 = l2raw > 1e-6f ? l2raw : 1e-6f;
     const float aspect = sqrtf(l1 / l2);
     const float rBar = sqrtf(sx * sx + sz * sz) / float(nLo);
-    if (aspect >= 1.75f || rBar >= 0.55f) {
+    if (aspect >= 1.65f || rBar >= 0.55f) {
       flatMode = true;
       const float span = maxX - minX;
       const float pad = (span * 0.03f > 0.02f) ? (span * 0.03f) : 0.02f;

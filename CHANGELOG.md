@@ -1,5 +1,15 @@
 # Changelog — WLED-Tree3D
 
+## v1.2.15 (2026-12-27)
+
+- **Fixed Red-Only 1-Photo Compass Bug & Balanced RGB Compass (`tree3d.cpp`, `tree3d.h`, `tree3d.htm`)**:
+  - Fixed a firmware bug in `POST /api/tree3d/scan?op=compass` where passing `flat=1` while `tree3dMap.flatMode` was `false` called `tree3dMap.mapSurfaceU(x, z, 0)` (returning `u = 0.5` for every LED), lighting **100% of the tree solid RED** instead of Blue/Red/Green. `op=compass` now projects coordinates directly along the rotated sheet axis `cDeg`, computes the true `[minU, maxU]` span independently of `tree3dMap.flatMode`, and returns exact `{r, g, b}` counts in JSON.
+  - Balanced 360° compass around the circular mean azimuth (`meanAzDeg`) and lowered front-matrix `flatMode` aspect threshold from `1.75` to `1.65` (matching rotated ornament-occluded front-matrix scans across both C++ and JS).
+  - Fixed `<label id="bAutoCompass">` firing duplicate `POST /api/tree3d/scan?op=compass` requests (bubbled synthetic `<input>` click) and added `keepalive: true` so mobile browsers never cancel the compass POST when opening the native camera app.
+- **Improved Calibration History Quality Scoring & Deduplication (`tree3d.cpp`)**:
+  - Upgraded `tree3dIsBetterHeader()` to balance coverage and reprojection error (`coverage% - max(0, errPx - 1.0) * 8`) so noisy high-error scans cannot overwrite a crisp low-error map in `⭐ Best`.
+  - Deduplicated calibration archive slots across all `b1..b4` (promoting an existing match to `b1` instead of pushing duplicates) and aligned `tree3dInspectFile()` `flatMode` detection (`aspect >= 1.65 || rBar >= 0.55`) with `MapStore::analyzeSurface()`.
+
 ## v1.2.14 (2026-12-27)
 
 - **Automatic Calibration History & 1-Click Rollback (`tree3d.cpp`, `tree3d.htm`)**:

@@ -1052,5 +1052,26 @@ describe('Tree3D Core JS', () => {
     assert.strictEqual(core.shouldWarnMapDowngrade(curGood, badHdr), true, 'Must warn when ornament scan downgrades 90/97 -> 65/97');
     assert.strictEqual(core.shouldWarnMapDowngrade(curGood, goodHdr), false, 'Must not warn on equal quality map');
     assert.strictEqual(core.shouldWarnMapDowngrade({ hasMap: true, count: 97, mapped: 65, medianErrorPx: 4.71 }, goodHdr), false, 'Must not warn on upgrade');
+
+    // 4. Rotated front-matrix sheet (aspect ~1.74, rotated +58°) must detect flatMode=true & balanced 3-color compass
+    const rotPts = [];
+    const ang = 58 * Math.PI / 180, ca = Math.cos(ang), sa = Math.sin(ang);
+    for (let i = 0; i < 97; i++) {
+      const row = Math.floor(i / 10), col = i % 10;
+      const fx = ((col / 9) * 2 - 1) * 0.38;
+      const fy = 0.05 + (row / 9) * 0.90;
+      const fz = 0.12 * Math.cos(fx * 2.4) + ((i % 3) - 1) * 0.07;
+      // Rotate by -58° so alignDeg = +58°
+      rotPts.push({ index: i, xyz: [fx * ca + fz * sa, fy, -fx * sa + fz * ca] });
+    }
+    const rotMap = { count: 97, points: rotPts };
+    const rSurf = core.analyzeMapSurface(rotMap);
+    assert(rSurf.flatMode === true, `Rotated front sheet (aspect=${rSurf.aspect.toFixed(2)}) must detect flatMode=true`);
+    const rCfg = core.compassSectorConfig(rotMap);
+    assert(rCfg.flat === true && Math.abs(Math.abs(rCfg.centerDeg) - 58) <= 8, `Expected aligned compass centerDeg near ±58°, got ${JSON.stringify(rCfg)}`);
+    const rSecs = core.assignCompassSectors(rotMap, rCfg);
+    const cnts = [0, 0, 0];
+    for (const k of rSecs.values()) cnts[k]++;
+    assert(cnts[0] >= 20 && cnts[1] >= 20 && cnts[2] >= 20, `Rotated flat compass must light balanced R/G/B, got ${JSON.stringify(cnts)}`);
   });
 });
