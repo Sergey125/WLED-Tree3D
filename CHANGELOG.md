@@ -1,5 +1,15 @@
 # Changelog — WLED-Tree3D
 
+## v1.2.7 (2026-12-27)
+
+- **Daylight-Resilient 3D Camera Scanner (`tree3d.htm`, `tree3d.cpp`)**:
+  - Replaced raw brightness thresholding with frame-rate-independent pixelwise background subtraction (`BeaconDiffTracker` on `80×45` + `scoreVideoFramesDiff` for video files) with global AE-shift cancellation so sunlit windows and bright walls no longer blind the beacon lock.
+  - Upgraded live start-pulse detection to look back across both the 3-slot dark pause and 2-slot wide white start pulse (locks on Cycle #1 and never false-locks on the 1-slot end pulse).
+  - Upgraded `PatternDecoder` with per-pair median exposure/50–60 Hz lamp flicker bias cancellation (`pairBias`, `darkBias`), 2-frame mid-slot averaging, 2nd-weakest bit tolerance verified by 4-bit XOR checksum, per-channel AE/AWB bias removal in `sampleLedColorProbes`, automatic `-1.5 EV` exposure darkening in bright rooms (on supported browsers), and full `255` default beacon brightness.
+- **Zero Manual Tree Height / LED Spacing Inputs**:
+  - Removed manual «Высота ёлки (см)» and «Макс. шаг LED (см)» fields — `autoStepOverHeight()` and `reconstructViews()` now compute LED spacing directly from the camera detections and 3D cloud for any tree size (40 cm tabletop to 4 m outdoor).
+  - Added multi-strip `busBreaks` awareness across `selectNearby`, `reconstructViews`, and interpolation so independent GPIO strips starting at opposite ends of the tree never get dropped or falsely bridged.
+
 ## v1.2.6 (2026-12-26)
 
 - **Automatic Per-Strip & Chained Color-Order Calibration (`tree3d.cpp`, `tree3d.htm`)**:

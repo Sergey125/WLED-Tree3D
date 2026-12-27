@@ -19,7 +19,7 @@ struct Tree3DSeqState {
   uint8_t indexBits = 0;
   uint8_t totalSlots = 0;
   uint8_t loopsLeft = 0;
-  uint8_t level = 190;
+  uint8_t level = 255;
   int16_t lastSlot = -1;
 };
 static Tree3DSeqState s_seq;
@@ -211,7 +211,7 @@ static void handleTree3DScan(AsyncWebServerRequest* request) {
     uint16_t slotMs = request->hasParam(F("ms")) ? uint16_t(request->getParam(F("ms"))->value().toInt()) : 240u;
     if (slotMs < 140u) slotMs = 140u;
     if (slotMs > 600u) slotMs = 600u;
-    uint8_t lvl = request->hasParam(F("lvl")) ? uint8_t(request->getParam(F("lvl"))->value().toInt()) : 190u;
+    uint8_t lvl = request->hasParam(F("lvl")) ? uint8_t(request->getParam(F("lvl"))->value().toInt()) : 255u;
     if (lvl < 24u) lvl = 24u;
     uint8_t loops = request->hasParam(F("loops")) ? uint8_t(request->getParam(F("loops"))->value().toInt()) : 50u;
     if (loops < 1u) loops = 1u;

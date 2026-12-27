@@ -35,7 +35,7 @@
 - **Веб-интерфейс `/tree` в нативном стиле WLED**:
   - **3D Карта** — компактный мастер **«Быстрый старт ёлки»** (4 шага для первого запуска, скрывается после настройки), цветной индикатор качества калибровки (`Отлично / Хорошо / Нужен доскан`) и типа намотки, живая диагностика **«Показать пропущенные»** (зелёные — измерено, жёлтые — расчётные, красные — пропущено), вращаемая 3D-модель, запуск всех 25 3D-эффектов, встроенный редактор текста (цвет букв и фона, быстрые чипы `С Новым Годом!`, `2027`, `🕒 Часы`, `📅 Дата` и сохранение **«★ В пресет»** в 1 клик), автонастройка лицевой стороны и зеркальности по 1 фото, генератор новогоднего 3D-плейлиста и импорт/экспорт `map.json`.
   - **Рисовать** (`/tree#draw`) — редактор рисования прямо на развёртке ёлки (`24×16`) с **живым выводом на реальную ёлку** по WebSocket (`0x54`), отменой `↶ Отменить` (20 шагов), 4 готовыми шаблонами (⭐ Звезда, ❤️ Сердце, ❄️ Снежинка, 😊 Смайл), многокадровой GIF-анимацией, сохранением **«★ В пресет»** во Flash, **менеджером сохранённых GIF на плате** (запуск и удаление прямо из редактора) и встроенным **PixelForge** (`/pixelforge.htm`).
-  - **Сканер** — онлайн-сканер с живой HTTPS-камеры без загрузки видеофайлов (белый оптический маяк, работающий с любым порядком RGB/GRB, автоопределение макушки, авто-калибровка порядка цветов и 3D-реконструкция прямо в браузере) + резервный декодер видеофайла.
+  - **Сканер** — дневной онлайн-сканер с живой HTTPS-камеры без загрузки видеофайлов (попиксельное вычитание фона, компенсация мерцания ламп 50 Гц и автоэкспозиции, белый оптический маяк для любого порядка RGB/GRB, автоматическое определение макушки, высоты ёлки, шага диодов и порядка цветов каждого выхода + резервный декодер видеофайла).
   - **Музыка** — 8 пространственных 3D-эффектов светомузыки с микрофона или локального аудиофайла по бинарному WebSocket-протоколу (`0x54`).
   - **Инфо / OTA** — диагностика контроллера, защита PIN-кодом и переходы к автообновлению `/update` и настройкам.
 
@@ -115,7 +115,7 @@ pio run -e esp32c3_tree3d -t upload --upload-port /dev/cu.usbmodem14101
 
 **ESP8266:**
 ```bash
-esptool.py --port /dev/ttyUSB0 write_flash 0x0 WLED_1.2.6_ESP8266_160_tree3d.bin
+esptool.py --port /dev/ttyUSB0 write_flash 0x0 WLED_1.2.7_ESP8266_160_tree3d.bin
 ```
 
 ### Первичная настройка и подключение к Home Assistant
@@ -145,7 +145,7 @@ esptool.py --port /dev/ttyUSB0 write_flash 0x0 WLED_1.2.6_ESP8266_160_tree3d.bin
 - *Резерв:* внизу вкладки «Сканер» также сохранён декодер из готового видеофайла (с теми же белыми метками и автомакушкой).
 
 ### Шаг 2. Соберите, сохраните и выберите «перед» ёлки
-1. Укажите примерную **высоту ёлки (см)** (например, `180`; метраж ленты указывать не нужно) и оставьте включённой **«Интерполировать пропуски»**.
+1. Высоту ёлки, шаг диодов и метраж ленты **указывать не нужно** — программа автоматически определяет геометрию и шаг светодиодов прямо по кадрам с камеры (включая разрывы между несколькими лентами на разных пинах). Оставьте включённой галочку **«Интерполировать пропуски»**.
 2. Нажмите **«Собрать 3D-карту и сохранить в WLED»** — браузер соберёт 3D-координаты, упакует компактную карту `TR3D` и автоматически вернёт её прямо в ваш контроллер (`/tree3d.bin`) без проблем Mixed Content!
 3. **Авто-калибровка порядка цветов (`RGB` / `GRB` / `BRG` и др.) — отдельно для каждой гирлянды:** во время сканирования маяк автоматически проверяет красный и зелёный каналы по координатам каждого диода. Если у одной или нескольких лент (на разных GPIO или даже в цепочке `DOUT → DIN`) в настройках указан неверный порядок цветов, после сохранения карты контроллер **покажет список изменений по каждому выходу/участку** и предложит исправить всё в 1 клик (без перезагрузки).
 4. **Автонастройка лицевой стороны и зеркальности (в 1 фото или ползунком):** на вкладке **3D Карта** в блоке **«Лицевая сторона и зеркальность»**:
@@ -292,7 +292,7 @@ Universal **WLED 16** firmware dedicated to **3D-mapped Christmas trees** (and a
 - **Native WLED-styled `/tree` web interface**:
   - **3D Map** — compact **Quick Tree Setup** 4-step wizard (auto-hides once complete), color-coded calibration quality badge (`Excellent / Good / Rescan suggested`) & wrap mode, live **Highlight Missing LEDs** diagnostic on the real tree (green = measured, amber = interpolated, red = missing), rotatable 3D preview, all 25 3D effects, inline text editor (letter & background colors, quick chips `Happy New Year!`, `2027`, `🕒 Clock`, `📅 Date`, and 1-tap **★ Save Preset**), 1-photo front & mirror auto-alignment, 1-click Holiday 3D Playlist generator, and `map.json` import/export.
   - **Draw** (`/tree#draw`) — paint directly onto the tree (`24×16` canvas) with **live WebSocket preview (`0x54`) on the physical tree**, 20-step **↶ Undo**, 4 ready-made templates (⭐ Star, ❤️ Heart, ❄️ Snowflake, 😊 Smile), multi-frame GIF animations, 1-tap **★ Save Preset**, a **Saved GIF Manager** (play/delete files on Flash), plus built-in **PixelForge** (`/pixelforge.htm`).
-  - **Scanner** — live HTTPS camera scanner with zero video file uploads (color-agnostic white optical beacon, automatic top/base detection, per-strip RGB order auto-calibration, and in-browser 3D reconstruction) + fallback recorded video decoder.
+  - **Scanner** — daylight-resilient live HTTPS camera scanner with zero video uploads (pixelwise static background subtraction, 50/60 Hz flicker & auto-exposure bias cancellation, color-agnostic white beacon, automatic top/base, tree height, LED spacing & per-strip RGB order calibration + fallback video decoder).
   - **Music** — 8 spatial 3D audio-reactive effects driven from microphone or local audio file over binary WebSocket (`0x54`).
   - **Info / OTA** — controller diagnostics, 4-digit PIN lock, and quick links to `/update` and WLED settings.
 
@@ -372,7 +372,7 @@ pio run -e esp32c3_tree3d -t upload --upload-port /dev/cu.usbmodem14101
 
 **ESP8266:**
 ```bash
-esptool.py --port /dev/ttyUSB0 write_flash 0x0 WLED_1.2.6_ESP8266_160_tree3d.bin
+esptool.py --port /dev/ttyUSB0 write_flash 0x0 WLED_1.2.7_ESP8266_160_tree3d.bin
 ```
 
 ### Initial Configuration & Home Assistant
@@ -401,7 +401,7 @@ esptool.py --port /dev/ttyUSB0 write_flash 0x0 WLED_1.2.6_ESP8266_160_tree3d.bin
 - *Fallback:* a recorded video file decoder (using the same white beacon and auto top/base) is also available at the bottom of the Scanner tab.
 
 ### Step 2. Build, Save, and Align the Front Side
-1. Enter the approximate **tree height (cm)** (e.g. `180`; strip wire length is not needed) and keep **Interpolate gaps** enabled.
+1. **No need to measure or enter tree height or LED spacing** — both are determined automatically directly from the camera detections (including multi-strip breaks across separate GPIO pins). Keep **Interpolate gaps** enabled.
 2. Tap **Build 3D Map & Save to WLED** — your browser reconstructs the 3D coordinates, packs the compact `TR3D` binary, and sends it straight back to the controller (`/tree3d.bin`) without Mixed Content issues.
 3. **Per-strip color-order auto-calibration:** during scanning, the beacon probes Red & Green channels at each decoded LED's coordinates. If any strip (on separate GPIOs or chained in series `DOUT → DIN`) has the wrong color order configured, the controller **lists the exact proposed changes per GPIO/segment** and asks for confirmation before saving (no reboot required).
 4. **1-Photo Front & Mirror Alignment:** on the **3D Map** tab under **Front Side & Mirror Check**:

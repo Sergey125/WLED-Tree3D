@@ -16,7 +16,7 @@ const core = vm.createContext({
   Math, Number, String, Array, Object, Map, Set, Int32Array, Uint8Array, Uint16Array, Float32Array,
   ArrayBuffer, DataView, Error, parseInt, btoa, atob
 });
-vm.runInContext(coreMatch[1] + '\nObject.assign(globalThis, { PatternDecoder, MusicLevels });', core);
+vm.runInContext(coreMatch[1] + '\nObject.assign(globalThis, { PatternDecoder, MusicLevels, BeaconDiffTracker });', core);
 
 // Helper: deterministic PRNG (Mulberry32)
 function rng(seed) {
@@ -600,5 +600,126 @@ describe('Tree3D Core JS', () => {
     const noisyRanges = core.analyzeColorOrderRanges([{ ledProbes: nProbes }], chainBus, 80);
     assert.strictEqual(noisyRanges.length, 1, 'Expected uniform strip with 2 outliers NOT to split');
     assert.strictEqual(core.solveColorOrder(0, noisyRanges[0].r, noisyRanges[0].g), 1);
+  });
+
+  it('scans reliably in bright daylight (sunny window + 50Hz lamp flicker + AE drift + single-bit dip) and auto-scales without height/spacing inputs', () => {
+    // 1. Test BeaconDiffTracker in bright daylight: 40% sunlit window (luma=245), bright walls (luma=170),
+    //    only 40 tiny dim LEDs (+32 luma above sunlit green tree), plus global -12 AE shift when LEDs turn ON!
+    const PW = 80, PH = 45;
+    const makeDaylightProbe = (ledsOn, aeShift) => {
+      const buf = new Uint8Array(PW * PH * 4);
+      for (let y = 0; y < PH; y++) {
+        for (let x = 0; x < PW; x++) {
+          const o = (y * PW + x) * 4;
+          let r = 165, g = 170, b = 175;
+          if (x < 32) { r = 248; g = 246; b = 242; } // huge sunny window covering 40% of frame!
+          else if (x >= 44 && x <= 72 && y >= 6 && y <= 40) { r = 52; g = 86; b = 48; } // sunlit green tree
+          buf[o] = Math.max(0, Math.min(255, r + aeShift));
+          buf[o + 1] = Math.max(0, Math.min(255, g + aeShift));
+          buf[o + 2] = Math.max(0, Math.min(255, b + aeShift));
+          buf[o + 3] = 255;
+        }
+      }
+      if (ledsOn) {
+        for (let i = 0; i < 40; i++) {
+          const x = 46 + (i % 8) * 3, y = 8 + Math.floor(i / 8) * 6;
+          const o = (y * PW + x) * 4;
+          buf[o] = Math.min(255, buf[o] + 34);
+          buf[o + 1] = Math.min(255, buf[o + 1] + 34);
+          buf[o + 2] = Math.min(255, buf[o + 2] + 34);
+        }
+      }
+      return buf;
+    };
+    const tracker = new core.BeaconDiffTracker(PW, PH);
+    let darkMax = 0, onMin = 1e9;
+    for (let f = 0; f < 22; f++) {
+      const s = tracker.push(makeDaylightProbe(false, (f % 2) ? 3 : -3), 33);
+      if (f >= 4 && s > darkMax) darkMax = s;
+    }
+    for (let f = 0; f < 14; f++) {
+      // Simulate camera AE darkening the whole frame by -10 when LEDs flash ON!
+      const s = tracker.push(makeDaylightProbe(true, -10), 33);
+      if (s < onMin) onMin = s;
+    }
+    assert(onMin > darkMax * 4 + 1.0, `Daylight BeaconDiffTracker SNR too low: darkMax=${darkMax.toFixed(2)}, onMin=${onMin.toFixed(2)}`);
+
+    // 2. Test PatternDecoder in bright daylight with:
+    //    - sunlit background + sunny window
+    //    - 50Hz room-lamp flicker (+14 luma between normal & inverted!)
+    //    - global AE dimming (-18 luma relative to dark!)
+    //    - dim LED contrast (+28 luma over bright tree) + 1 dipped bit (half contrast)
+    const W = 200, H = 180, N = 48, bits = 6;
+    const ledXY = [];
+    for (let i = 0; i < N; i++) {
+      const row = Math.floor(i / 6), col = (row % 2 === 0) ? (i % 6) : (5 - (i % 6));
+      const t = i / (N - 1);
+      ledXY.push([Math.round(70 + col * 18), Math.round(25 + t * 130)]);
+    }
+    const drawDayMask = (litFn, globalBias, amp = 28) => {
+      const buf = new Uint8Array(W * H * 4);
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const o = (y * W + x) * 4;
+          const base = x < 55 ? 235 : 85;
+          buf[o] = Math.max(0, Math.min(255, base + globalBias));
+          buf[o + 1] = Math.max(0, Math.min(255, base + 12 + globalBias));
+          buf[o + 2] = Math.max(0, Math.min(255, base - 4 + globalBias));
+          buf[o + 3] = 255;
+        }
+      }
+      for (let i = 0; i < N; i++) {
+        if (!litFn(i)) continue;
+        const [cx, cy] = ledXY[i];
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const o = ((cy + dy) * W + (cx + dx)) * 4;
+            const d = (dx === 0 && dy === 0) ? amp : Math.round(amp * 0.7);
+            buf[o] = Math.min(255, buf[o] + d);
+            buf[o + 1] = Math.min(255, buf[o + 1] + d);
+            buf[o + 2] = Math.min(255, buf[o + 2] + d);
+          }
+        }
+      }
+      return buf;
+    };
+    const dark = drawDayMask(() => false, 0);
+    const dec = new core.PatternDecoder(dark, W, H, N, -1);
+    const ver = new core.PatternDecoder(dark, W, H, N, -1);
+    for (let b = 0; b < bits; b++) {
+      // Bit 2 suffers a brief dip (amp=10) + all bits suffer AE shift (-18) & 50Hz lamp flicker (+14 between normal & inv)!
+      const amp = (b === 2) ? 10 : 28;
+      const nrm = drawDayMask(i => ((i >> b) & 1) === 1, -18 + 14, amp);
+      const inv = drawDayMask(i => ((i >> b) & 1) === 0, -18, amp);
+      dec.add(b, nrm, inv);
+    }
+    for (let c = 0; c < 4; c++) {
+      const nrm = drawDayMask(i => ((core.ledChecksum(i) >> c) & 1) === 1, -16 + 12, 26);
+      const inv = drawDayMask(i => ((core.ledChecksum(i) >> c) & 1) === 0, -16, 26);
+      ver.add(c, nrm, inv);
+    }
+    const cands = dec.candidates(ver);
+    const marks = core.autoTopBase(cands, W, H);
+    const pts = core.selectNearby(cands, marks[0], marks[1], 0); // 0 = 100% automatic LED spacing!
+    const found = Object.keys(pts).length;
+    assert(found >= 44, `Expected >=44/48 LEDs in harsh daylight+flicker+AE drift, got ${found}`);
+
+    // 3. Test zero-input reconstructViews (NO treeHeightCm, NO maxSpacingCm) with 2 independent GPIO strips
+    //    where Strip 1 (0..39) ends at TOP and Strip 2 (40..79) restarts at BOTTOM!
+    const twoBusPts = [];
+    for (let i = 0; i < 80; i++) {
+      const sIdx = i < 40 ? i : (i - 40);
+      const t = sIdx / 39;
+      const y = 0.05 + 0.90 * t; // Both Strip 1 AND Strip 2 climb bottom->top -> huge jump from LED 39 (top) to LED 40 (bottom)!
+      const rad = 0.34 * (1 - 0.80 * t);
+      const ang = (i < 40 ? 0 : Math.PI) + t * 2.5 * Math.PI * 2;
+      twoBusPts.push([rad * Math.cos(ang), y, rad * Math.sin(ang)]);
+    }
+    const views2Bus = [0, 75, 165, 255].map(deg => renderSyntheticView(twoBusPts, deg, { jitter: 0.5 }));
+    const mapAuto = core.reconstructViews(views2Bus, { interpolate: true, busBreaks: [40] });
+    assert(mapAuto.points.length >= 74, `Auto-scaled 2-strip map dropped strip across busBreak: ${mapAuto.points.length}/80`);
+    const strip1Cnt = mapAuto.points.filter(p => p.index < 40).length;
+    const strip2Cnt = mapAuto.points.filter(p => p.index >= 40).length;
+    assert(strip1Cnt >= 36 && strip2Cnt >= 36, `Expected both strips recovered (got ${strip1Cnt} & ${strip2Cnt})`);
   });
 });
