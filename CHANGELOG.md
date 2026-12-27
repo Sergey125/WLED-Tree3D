@@ -1,5 +1,15 @@
 # Changelog — WLED-Tree3D
 
+## v1.2.12 (2026-12-27)
+
+- **Interactive Visual 3D + WLED Playlist Builder (`tree3d.htm`)**:
+  - Replaced the fixed 1-click playlist button with an interactive **3D + WLED Playlist Builder** (`🎬 Конструктор 3D-плейлиста`) right inside the **3D Map** tab:
+    - Checkbox selection across all 24 creative 3D effects PLUS all 164 built-in WLED effects from `/json/eff` and 72 palettes from `/json/pal` (with quick chips: `🎄 Праздничный 3D (12)`, `✨ + Хиты WLED`, `✅ Все 3D`, `☐ Снять все`, plus `+ WLED` picker and live `▶` preview per row).
+    - Individual playback duration (`3–600 s`) per effect + bulk «Apply to all» helper and crossfade transition (`0–15 s`).
+    - Explicit playback order (`▲` / `▼`) OR **`🔀 Shuffle`** (`playlist.r`) toggle.
+    - **`⚡ Auto-start on boot`** checkbox (`POST /json/cfg` `def.ps = 50`, supporting up to 48 mixed effects with zero preset-ID collisions), plus automatic loading of the existing controller playlist from `/presets.json` on open.
+  - Added pure helpers `buildPlaylistPlan` & `parseExistingPlaylist` and regression test #16 in `tools/tree3d-core-test.js`.
+
 ## v1.2.11 (2026-12-27)
 
 - **Automatic Left-Right Chirality Lock & Daylight-Immune 1-Photo Compass (`tree3d.htm`)**:

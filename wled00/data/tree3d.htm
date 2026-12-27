@@ -84,6 +84,15 @@ audio{width:100%;margin-top:6px;border-radius:12px}
 .wizbtn.done{border-color:#2a6;color:#9f9;background:#13241a}
 .chip{background:var(--c1);border:1px solid var(--c4);border-radius:14px;color:var(--cd);font:inherit;font-size:12px;padding:4px 10px;cursor:pointer}
 .chip:hover{border-color:var(--cl);color:#fff}
+.pllist{display:flex;flex-direction:column;gap:5px;max-height:340px;overflow-y:auto;margin:8px 0;padding-right:2px;text-align:left}
+.plrow{display:flex;align-items:center;gap:6px;background:var(--c1);border:1px solid var(--c3);border-radius:14px;padding:5px 8px;font-size:13px}
+.plrow.off{opacity:.52}
+.plrow input[type=checkbox]{width:18px;height:18px;accent-color:var(--cg);flex-shrink:0;cursor:pointer;margin:0}
+.plrow .plnm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.plrow input[type=number]{width:54px;padding:3px 5px;font-size:13px;border-radius:10px}
+.plrow .pbtn{background:var(--c3);color:var(--cf);border:0;border-radius:10px;width:26px;height:26px;padding:0;font-size:12px;cursor:pointer;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center}
+.plrow .pbtn:hover:not(:disabled){background:var(--c5)}
+.plrow .pbtn:disabled{opacity:.3;cursor:not-allowed}
 .pill.qok{border-color:#2a6;color:#9f9}.pill.qwarn{border-color:#a80;color:#fd8}.pill.qbad{border-color:#c32;color:#f99}
 @media(max-width:600px){.top{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;padding:4px 3px;overflow:hidden}.tb{min-width:0;width:100%;padding:5px 1px}.tb svg{width:20px;height:20px}.tb span{font-size:10px;max-width:100%;overflow:hidden;text-overflow:ellipsis}#view3d{height:300px}.fxgrid{grid-template-columns:repeat(2,1fr)}.sldwrap .lbl{width:82px}}
 </style>
@@ -198,6 +207,41 @@ audio{width:100%;margin-top:6px;border-radius:12px}
       </div>
     </div>
 
+    <div class="sec" id="plSec">
+      <details id="plDetails">
+        <summary style="cursor:pointer;font-size:16px;font-weight:600;list-style:none;display:flex;align-items:center;justify-content:center;gap:8px">
+          <span>🎬 <span data-i="plTitle">Конструктор 3D-плейлиста</span></span>
+          <span class="pill" id="plCount" style="background:var(--c1);border:1px solid var(--c4);border-radius:12px;padding:2px 9px;font-size:12px;font-weight:400;color:var(--cd)">12</span>
+        </summary>
+        <div class="note" data-i="plHint">Отметьте нужные эффекты галочками, задайте время показа (в секундах) и порядок ▲/▼ или включите «Вперемешку».</div>
+        <div class="row" style="gap:5px">
+          <button class="chip" type="button" id="bPlHoliday" data-i="plHol">🎄 Праздничный 3D (12)</button>
+          <button class="chip" type="button" id="bPlWledTop" data-i="plWledTop">✨ + Хиты WLED</button>
+          <button class="chip" type="button" id="bPlAll" data-i="plAll">✅ Все 3D</button>
+          <button class="chip" type="button" id="bPlNone" data-i="plNone">☐ Снять все</button>
+        </div>
+        <div class="row" style="gap:5px">
+          <select id="plWledSel" style="flex:1;min-width:140px;max-width:230px"></select>
+          <select id="plWledPal" style="max-width:130px"></select>
+          <button class="btn sm" type="button" id="bPlAddWled" data-i="plAddWled">+ WLED</button>
+        </div>
+        <div class="row">
+          <label class="fld"><span data-i="plAllSecLbl">Всем (сек):</span><input id="plAllSec" type="number" min="3" max="600" value="22" style="width:62px"></label>
+          <button class="btn sm" type="button" id="bPlSetSec" data-i="plSetSec">Применить</button>
+          <label class="fld"><span data-i="plTrLbl">Переход (сек):</span><input id="plTrSec" type="number" min="0" max="15" step="0.5" value="1.5" style="width:62px"></label>
+        </div>
+        <div class="row">
+          <label class="fld"><input id="plShuffle" type="checkbox"><span data-i="plShuf">🔀 Вперемешку (Shuffle)</span></label>
+          <label class="fld"><input id="plBoot" type="checkbox" checked><span data-i="plBoot">⚡ Запускать при включении</span></label>
+        </div>
+        <div class="pllist" id="plRows"></div>
+        <div class="row">
+          <button class="btn ok" type="button" id="bSavePl" data-i="plSave">💾 Сохранить и запустить плейлист</button>
+        </div>
+        <div class="note" id="plStatus"></div>
+      </details>
+    </div>
+
     <div class="sec" id="frontSec">
       <h3 data-i="frontTitle">Лицевая сторона и зеркальность</h3>
       <div class="note" data-i="frontHint">Нажмите «Авто по фото» — ёлка загорится 3 цветами (Красный/Зелёный/Синий), сделайте 1 фото спереди и программа сама определит и лицевую сторону, и зеркальность! Либо потяните ползунок вручную: <b>ЗЕЛЁНЫЙ слева · БЕЛАЯ полоса по центру · КРАСНЫЙ справа</b>.</div>
@@ -226,7 +270,6 @@ audio{width:100%;margin-top:6px;border-radius:12px}
         <button class="btn sm err" id="bDelMap" data-i="delMap">Сбросить карту</button>
       </div>
       <div class="row">
-        <button class="btn ok" id="bMakePl" data-i="makePl">Создать новогодний 3D-плейлист</button>
         <a class="btn" id="lPf" href="/pixelforge.htm" data-i="btnPf">Загрузить GIF / Текст (PixelForge)</a>
       </div>
       <div class="note" id="mapMeta">—</div>
@@ -2592,6 +2635,106 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
   out.push(0x3B);
   return new Uint8Array(out);
 }
+
+function buildPlaylistPlan(items, opts = {}) {
+  const fxBase = (opts.fxBase >= 0) ? opts.fxBase : 220;
+  const bri = Math.max(10, Math.min(255, Math.round(opts.bri || 220)));
+  const trSec = Math.max(0, Math.min(15, Number(opts.transitionSec !== undefined ? opts.transitionSec : 1.5)));
+  const trDs = Math.round(trSec * 10);
+  const playlistId = opts.playlistId || 50;
+  const playlistName = opts.playlistName || 'Новогоднее шоу 3D';
+  const shuffle = !!opts.shuffle;
+  const maxItems = Math.max(1, Math.min(48, playlistId - 1));
+  const chosen = (Array.isArray(items) ? items : []).filter(it => it && it.enabled).slice(0, maxItems);
+  const presets = [];
+  const ps = [], dur = [], transition = [];
+  for (let i = 0; i < chosen.length; i++) {
+    const it = chosen[i];
+    const id = i + 1;
+    const sec = Math.max(3, Math.min(600, Math.round(Number(it.sec) || 22)));
+    const fx = (typeof it.fx === 'number' && it.fx >= 0) ? (it.fx | 0) : (fxBase + (it.fxOffset | 0));
+    const seg = { id: 0, fx, sx: it.sx || 120, ix: it.ix || 160, n: '' };
+    if (typeof it.pal === 'number' && it.pal >= 0) seg.pal = it.pal | 0;
+    if ((fx === fxBase + 16 || fx === 122) && it.text) {
+      seg.n = String(it.text).slice(0, 64);
+      if (it.col) seg.col = it.col;
+    }
+    const nm = String(it.name || ('FX #' + fx)).slice(0, 30);
+    presets.push({
+      id,
+      name: nm,
+      state: { on: true, bri, transition: trDs, seg: [seg], psave: id, n: nm, ib: true, sb: false }
+    });
+    ps.push(id);
+    dur.push(sec * 10);
+    transition.push(trDs);
+  }
+  return {
+    presets,
+    playlistId,
+    playlistName,
+    playlistState: {
+      psave: playlistId,
+      n: playlistName,
+      o: true,
+      playlist: { ps, dur, transition, repeat: 0, r: shuffle }
+    },
+    bootCfg: { def: { ps: playlistId, on: true, bri } }
+  };
+}
+
+function parseExistingPlaylist(presetsObj, fxBase = 220, effNames = null) {
+  if (!presetsObj || typeof presetsObj !== 'object') return null;
+  let plId = null, plObj = null;
+  for (const cand of [50, 25, 15, 12]) {
+    const p = presetsObj[String(cand)];
+    if (p && p.playlist && Array.isArray(p.playlist.ps) && p.playlist.ps.length) {
+      plId = cand; plObj = p.playlist; break;
+    }
+  }
+  if (!plObj) {
+    for (const k of Object.keys(presetsObj)) {
+      const p = presetsObj[k];
+      if (p && p.playlist && Array.isArray(p.playlist.ps) && p.playlist.ps.length) {
+        plId = parseInt(k, 10) || 50; plObj = p.playlist; break;
+      }
+    }
+  }
+  if (!plObj) return null;
+  const items = [];
+  const durs = Array.isArray(plObj.dur) ? plObj.dur : [];
+  const trs = Array.isArray(plObj.transition) ? plObj.transition : [];
+  const trDs = trs.length ? Number(trs[0]) : (typeof plObj.transition === 'number' ? plObj.transition : 15);
+  for (let i = 0; i < plObj.ps.length; i++) {
+    const ref = presetsObj[String(plObj.ps[i])];
+    const seg = ref && Array.isArray(ref.seg) ? ref.seg[0] : null;
+    if (!seg || typeof seg.fx !== 'number') continue;
+    let fx = seg.fx | 0;
+    if (fx === 122) fx = fxBase + 16;
+    const is3d = (fx >= fxBase && fx < fxBase + 25);
+    const fxOffset = is3d ? (fx - fxBase) : -1;
+    if (fxOffset === 19) continue;
+    const dDs = Number(durs[i] !== undefined ? durs[i] : (durs[0] || 220));
+    const nm = (ref && ref.n) || (Array.isArray(effNames) && effNames[fx]) || ('FX #' + fx);
+    items.push({
+      fx,
+      fxOffset,
+      name: nm,
+      pal: (typeof seg.pal === 'number') ? (seg.pal | 0) : 0,
+      sec: Math.max(3, Math.min(600, Math.round(dDs / 10) || 22)),
+      sx: seg.sx || 120,
+      ix: seg.ix || 160,
+      text: seg.n || '',
+      isWled: !is3d
+    });
+  }
+  return {
+    playlistId: plId,
+    shuffle: !!plObj.r,
+    transitionSec: Math.max(0, Math.min(15, Math.round(trDs) / 10)),
+    items
+  };
+}
 </script>
 
 <script>
@@ -2616,8 +2759,11 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     wizTitle:'Quick Tree Setup',wiz1:'1. LED Pin & Count',wiz2:'2. Camera Scan',wiz3:'3. 1-Photo Front',wiz4:'4. 3D Playlist',
     showMiss:'Highlight Missing LEDs',tplLbl:'Templates:',toolUndo:'↶ Undo',drawPreset:'★ Save Preset',savedGifs:'Saved GIFs on Tree',
     chNy:'Happy New Year!',chClk:'🕒 Clock',chDate:'📅 Date',tplStar:'⭐ Star',tplHeart:'❤️ Heart',tplSnow:'❄️ Snowflake',tplSmile:'😊 Smile',
-    mapFileTitle:'3D Map & Playlist',
-    impMap:'Upload map.json',expMap:'Download map.json',delMap:'Reset Map',makePl:'Create Holiday 3D Playlist',
+    mapFileTitle:'3D Map & Files',
+    impMap:'Upload map.json',expMap:'Download map.json',delMap:'Reset Map',
+    plTitle:'3D Playlist Builder',plHint:'Check 3D or WLED effects to include, set duration (sec) for each, and arrange order ▲/▼ or enable Shuffle.',
+    plHol:'🎄 Holiday 3D (12)',plWledTop:'✨ + WLED Hits',plAll:'✅ All 3D',plNone:'☐ Clear',plAddWled:'+ WLED',plAllSecLbl:'All (sec):',plSetSec:'Apply',
+    plTrLbl:'Fade (sec):',plShuf:'🔀 Shuffle',plBoot:'⚡ Auto-start on boot',plSave:'💾 Save & Start Playlist',
     frontTitle:'Front Side & Mirror Check',
     frontHint:'Tap Auto from Photo — tree lights up in 3 colors (Red/Green/Blue), take 1 front photo to auto-detect both front angle & mirror! Or drag slider manually: GREEN left · WHITE center stripe · RED right.',
     autoCompass:'📷 Auto from Photo (Front + Mirror)',
@@ -2924,6 +3070,7 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
       $('bLockPin').classList.toggle('hide', !(ti.pinSet && !ti.pinRequired));
       if (!qCount && ti.stripCount) $('scanCountInp').value = ti.stripCount;
       updateInfoTable();
+      loadPlaylistFromEsp(inf);
       if (curTab === 'draw') { renderDrawCanvas(); loadGifList(); }
       if (pendingSaveBin && !ti.pinRequired) await flushPendingSaveBin();
       if (showToast) toast(L('Подключено к ','Connected to ') + (inf.name || 'WLED'));
@@ -3050,7 +3197,10 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
   };
   $('wStep2').onclick = () => showTab('scan');
   $('wStep3').onclick = () => { $('frontSec').scrollIntoView({behavior: 'smooth', block: 'center'}); toast(L('Нажмите «📷 Авто по фото» ниже!','Tap "📷 Auto from Photo" below!')); };
-  $('wStep4').onclick = () => $('bMakePl').click();
+  $('wStep4').onclick = () => {
+    $('plDetails').open = true;
+    $('plSec').scrollIntoView({behavior: 'smooth', block: 'center'});
+  };
 
   // Live visual front & mirror alignment: GREEN left · WHITE front center · RED right · dim BLUE back!
   let frontWs = null, frontActive = false, frontMirror = false, frontKeepalive = null, activeCompassCfg = null, missingActive = false;
@@ -4022,40 +4172,345 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
     applyLang();
     updateInfoTable();
     renderViewsList();
+    populateWledPickers();
+    renderPlaylistBuilder();
   };
   $('bRefInfo').onclick = () => refreshAll(true);
 
-  $('bMakePl').onclick = async () => {
-    if (!confirm(L('Создать 10 новогодних 3D-пресетов (ID 1–10) и объединённый плейлист (ID 12) и запустить его?','Create 10 holiday 3D presets (ID 1–10) plus combined playlist (ID 12) and start it?'))) return;
+  // INTERACTIVE 3D + WLED PLAYLIST BUILDER (checkboxes, per-effect duration, order ▲/▼ or Shuffle, auto-start on boot)
+  const PL_DEFAULTS = [
+    [20, 26, 115, 170, true],  // 3D Baubles
+    [3,  22, 110, 165, true],  // 3D Aurora
+    [0,  20, 120, 145, true],  // 3D Spiral
+    [23, 24, 122, 165, true],  // 3D Cozy Fireplace
+    [21, 26, 124, 165, true],  // 3D Snow Drift
+    [6,  20, 125, 150, true],  // 3D Candy Stripe
+    [14, 22, 118, 160, true],  // 3D Fireflies
+    [22, 24, 118, 155, true],  // 3D Frost & Thaw
+    [17, 24, 135, 175, true],  // 3D Fireworks
+    [10, 20, 115, 155, true],  // 3D Color Clouds
+    [24, 22, 125, 165, true],  // 3D Winter Storm
+    [9,  22, 115, 160, true],  // 3D Breathing Crystal
+    [1,  20, 120, 150, false], // 3D Wave
+    [2,  22, 120, 155, false], // 3D Snowfall
+    [4,  20, 120, 150, false], // 3D Color Stripes
+    [5,  20, 120, 150, false], // 3D Blue-Green
+    [7,  20, 125, 150, false], // 3D Light Scissors
+    [8,  22, 115, 155, false], // 3D Floating Eclipse
+    [11, 22, 120, 155, false], // 3D Hourglass
+    [12, 22, 120, 155, false], // 3D Moon & Comet
+    [13, 22, 120, 155, false], // 3D Frost Branches
+    [18, 22, 125, 160, false], // 3D Resonance
+    [15, 20, 128, 128, false], // 3D Year 2027
+    [16, 22, 128, 128, false]  // 3D Marquee
+  ];
+  const WLED_HITS = [
+    [80, 'Twinklefox', 6, 115, 155],
+    [101, 'Pacifica', 0, 110, 150],
+    [67, 'Colorwaves', 6, 115, 150],
+    [51, 'Fairytwinkle', 0, 110, 160],
+    [9, 'Rainbow', 0, 120, 140],
+    [89, 'Fireworks Starburst', 6, 128, 160],
+    [63, 'Pride 2015', 0, 115, 150],
+    [74, 'Colortwinkles', 6, 115, 155],
+    [76, 'Meteor', 11, 128, 150],
+    [102, 'Candle Multi', 0, 120, 160],
+    [87, 'Glitter', 6, 120, 150],
+    [22, 'Sparkle+', 6, 120, 150],
+    [65, 'Palette', 6, 115, 150],
+    [2, 'Breathe', 11, 110, 140],
+    [0, 'Solid', 0, 128, 128]
+  ];
+  let wledEffNames = [], wledPalNames = [];
+  let plItems = PL_DEFAULTS.map(([fxOffset, sec, sx, ix, enabled]) => ({ fx: 220 + fxOffset, fxOffset, sec, sx, ix, pal: 0, enabled, isWled: false }));
+  let plLoadedOnce = false, plActiveId = 50;
+
+  function itemLabel(it) {
+    if (!it.isWled && it.fxOffset >= 0 && FX_LIST[it.fxOffset]) {
+      const p = FX_LIST[it.fxOffset];
+      return isRu ? p[1] : p[0];
+    }
+    const baseName = it.name || wledEffNames[it.fx] || ('WLED #' + it.fx);
+    const palNm = (it.pal > 0 && wledPalNames[it.pal]) ? (' · ' + wledPalNames[it.pal]) : '';
+    return baseName + palNm;
+  }
+
+  function populateWledPickers() {
+    const sel = $('plWledSel'), psel = $('plWledPal');
+    if (!sel || !psel) return;
     const base = treeModeFirst || 220;
-    const items = [
-      [1, '3D Ёлочные шары', {on:true,bri:220,seg:[{fx:base+20,sx:120,ix:165}]}],
-      [2, '3D Сугроб и вьюга', {on:true,bri:220,seg:[{fx:base+21,sx:128,ix:160}]}],
-      [3, '3D Замерзание', {on:true,bri:220,seg:[{fx:base+22,sx:120,ix:150}]}],
-      [4, '3D Камин', {on:true,bri:220,seg:[{fx:base+23,sx:128,ix:160}]}],
-      [5, '3D Зимняя молния', {on:true,bri:220,seg:[{fx:base+24,sx:128,ix:165}]}],
-      [6, '3D Спираль', {on:true,bri:220,seg:[{fx:base+0,sx:128,ix:140}]}],
-      [7, '3D Сияние', {on:true,bri:220,seg:[{fx:base+3,sx:110,ix:160}]}],
-      [8, '3D Карамель', {on:true,bri:220,seg:[{fx:base+6,sx:130,ix:150}]}],
-      [9, '3D Фейерверк', {on:true,bri:235,seg:[{fx:base+17,sx:140,ix:170}]}],
-      [10, '3D С Новым Годом!', {on:true,bri:220,seg:[{fx:122,sx:125,ix:128,n:'С Новым Годом!',col:[[255,215,60],[6,18,40],[255,80,80]]}]}]
-    ];
-    try {
-      for (const [id, name, state] of items) {
-        await apiJson('/json/state', {...state, psave: id, n: name, ib: true, sb: false});
-        await sleep(120);
+    const prevFx = sel.value, prevPal = psel.value;
+    sel.textContent = '';
+    const gTop = document.createElement('optgroup');
+    gTop.label = L('⭐ Популярные WLED', '⭐ Popular WLED');
+    const hitIds = new Set();
+    for (const [id, fallback] of WLED_HITS) {
+      const nm = wledEffNames[id] || fallback;
+      if (!nm || nm === 'RSVD') continue;
+      hitIds.add(id);
+      const o = document.createElement('option');
+      o.value = String(id); o.textContent = nm;
+      gTop.appendChild(o);
+    }
+    sel.appendChild(gTop);
+    if (wledEffNames.length) {
+      const gAll = document.createElement('optgroup');
+      const allList = [];
+      for (let i = 0; i < wledEffNames.length; i++) {
+        const nm = wledEffNames[i];
+        if (!nm || nm === 'RSVD' || (i >= base && i < base + 25) || nm.startsWith('3D ') || i === 122 || i === 53) continue;
+        allList.push([i, nm]);
       }
-      await apiJson('/json/state', {
-        psave: 12, n: '3D Ёлка Плейлист',
-        playlist: {ps: [1,2,3,4,5,6,7,8,9,10], dur: [260,260,260,240,240,240,240,240,240,220], transition: 10, repeat: 0, r: false}
-      });
-      await sleep(150);
-      await apiJson('/json/state', {ps: 12});
-      try { localStorage.setItem('tree3d.plDone', '1'); } catch (_) {}
-      toast(L('3D-плейлист (ID 12) создан и запущен!','3D Playlist (ID 12) created and started!'));
-      await refreshAll(false);
-    } catch (e) { toast(e.message, true); }
+      gAll.label = L(`Все эффекты WLED (${allList.length})`, `All WLED Effects (${allList.length})`);
+      allList.sort((a, b) => a[1].localeCompare(b[1]));
+      for (const [id, nm] of allList) {
+        const o = document.createElement('option');
+        o.value = String(id); o.textContent = nm;
+        gAll.appendChild(o);
+      }
+      sel.appendChild(gAll);
+    }
+    if (prevFx) sel.value = prevFx;
+
+    psel.textContent = '';
+    const pals = wledPalNames.length ? wledPalNames : ['Default', 'Random Cycle', 'Color 1', 'Colors 1&2', 'Gradient', 'Colors Only', 'Party', 'Cloud', 'Lava', 'Ocean', 'Forest', 'Rainbow'];
+    pals.forEach((nm, i) => {
+      const o = document.createElement('option');
+      o.value = String(i); o.textContent = (i === 0 ? L('Палитра: авто', 'Palette: auto') : nm);
+      psel.appendChild(o);
+    });
+    if (prevPal) psel.value = prevPal;
+  }
+
+  function renderPlaylistBuilder() {
+    const box = $('plRows');
+    if (!box) return;
+    const shuf = $('plShuffle').checked;
+    const base = treeModeFirst || 220;
+    let enabledCnt = 0;
+    box.textContent = '';
+    plItems.forEach((it, idx) => {
+      if (it.enabled) enabledCnt++;
+      const fxId = it.isWled ? it.fx : (base + it.fxOffset);
+      const row = document.createElement('div');
+      row.className = 'plrow' + (it.enabled ? '' : ' off');
+
+      const chk = document.createElement('input');
+      chk.type = 'checkbox'; chk.checked = !!it.enabled;
+      chk.onchange = () => { it.enabled = chk.checked; renderPlaylistBuilder(); };
+
+      const nm = document.createElement('span');
+      nm.className = 'plnm';
+      nm.textContent = (it.isWled ? '[WLED] ' : '') + itemLabel(it);
+      nm.onclick = () => { it.enabled = !it.enabled; renderPlaylistBuilder(); };
+
+      const bPrev = document.createElement('button');
+      bPrev.type = 'button'; bPrev.className = 'pbtn'; bPrev.textContent = '▶';
+      bPrev.title = L('Просмотреть на ёлке','Preview on tree');
+      bPrev.onclick = () => {
+        activeFx = fxId; renderFxButtons();
+        const seg = { fx: fxId, sx: it.sx, ix: it.ix };
+        if (it.isWled && typeof it.pal === 'number') seg.pal = it.pal;
+        apiJson('/json/state', { on: true, seg: [seg] }).catch(e => toast(e.message, true));
+      };
+
+      const inp = document.createElement('input');
+      inp.type = 'number'; inp.min = '3'; inp.max = '600'; inp.value = String(it.sec);
+      inp.title = L('Длительность (сек)','Duration (sec)');
+      inp.onchange = () => { it.sec = Math.max(3, Math.min(600, parseInt(inp.value, 10) || 22)); inp.value = String(it.sec); };
+
+      const unit = document.createElement('span');
+      unit.style.cssText = 'font-size:11px;color:var(--c8)';
+      unit.textContent = L('с','s');
+
+      const bUp = document.createElement('button');
+      bUp.type = 'button'; bUp.className = 'pbtn'; bUp.textContent = '▲';
+      bUp.disabled = shuf || idx === 0;
+      bUp.onclick = () => {
+        if (idx <= 0) return;
+        const tmp = plItems[idx - 1]; plItems[idx - 1] = plItems[idx]; plItems[idx] = tmp;
+        renderPlaylistBuilder();
+      };
+
+      const bDn = document.createElement('button');
+      bDn.type = 'button'; bDn.className = 'pbtn'; bDn.textContent = '▼';
+      bDn.disabled = shuf || idx >= plItems.length - 1;
+      bDn.onclick = () => {
+        if (idx >= plItems.length - 1) return;
+        const tmp = plItems[idx + 1]; plItems[idx + 1] = plItems[idx]; plItems[idx] = tmp;
+        renderPlaylistBuilder();
+      };
+
+      row.append(chk, nm, bPrev, inp, unit, bUp, bDn);
+      if (it.isWled) {
+        const bRm = document.createElement('button');
+        bRm.type = 'button'; bRm.className = 'pbtn'; bRm.textContent = '✕';
+        bRm.title = L('Убрать из списка','Remove');
+        bRm.onclick = () => { plItems.splice(idx, 1); renderPlaylistBuilder(); };
+        row.appendChild(bRm);
+      }
+      box.appendChild(row);
+    });
+    $('plCount').textContent = String(enabledCnt);
+    $('bSavePl').disabled = enabledCnt === 0;
+  }
+
+  async function loadPlaylistFromEsp(inf) {
+    if (isRemote && !apiBase) return;
+    try {
+      if (!wledEffNames.length) {
+        const [er, pr] = await Promise.all([
+          fetch(apiBase + '/json/eff', {cache: 'no-store'}).catch(() => null),
+          fetch(apiBase + '/json/pal', {cache: 'no-store'}).catch(() => null)
+        ]);
+        if (er && er.ok) wledEffNames = await er.json();
+        if (pr && pr.ok) wledPalNames = await pr.json();
+        populateWledPickers();
+      }
+      const r = await fetch(apiBase + '/presets.json', {cache: 'no-store'});
+      if (!r.ok) return;
+      const presets = await r.json();
+      const base = treeModeFirst || 220;
+      const parsed = parseExistingPlaylist(presets, base, wledEffNames);
+      if (parsed && parsed.items.length && !plLoadedOnce) {
+        plLoadedOnce = true;
+        plActiveId = parsed.playlistId || 50;
+        $('plShuffle').checked = !!parsed.shuffle;
+        $('plTrSec').value = String(parsed.transitionSec);
+        const bootps = inf && inf.leds ? (inf.leds.bootps || 0) : 0;
+        if (bootps) $('plBoot').checked = [parsed.playlistId, 50, 25, 15, 12].includes(bootps);
+        const next = [];
+        const seen3d = new Set();
+        for (const it of parsed.items) {
+          if (!it.isWled) {
+            if (seen3d.has(it.fxOffset)) continue;
+            seen3d.add(it.fxOffset);
+            next.push({ fx: base + it.fxOffset, fxOffset: it.fxOffset, sec: it.sec, sx: it.sx, ix: it.ix, pal: 0, enabled: true, isWled: false });
+          } else {
+            next.push({ fx: it.fx, fxOffset: -1, name: it.name, sec: it.sec, sx: it.sx, ix: it.ix, pal: it.pal || 0, enabled: true, isWled: true });
+          }
+        }
+        for (const [o, sec, sx, ix] of PL_DEFAULTS) {
+          if (!seen3d.has(o)) next.push({ fx: base + o, fxOffset: o, sec, sx, ix, pal: 0, enabled: false, isWled: false });
+        }
+        plItems = next;
+        renderPlaylistBuilder();
+        $('plStatus').textContent = L(
+          `Загружен плейлист #${parsed.playlistId} (${parsed.items.length} эфф. · ${parsed.shuffle ? 'вперемешку' : 'по порядку'})`,
+          `Loaded playlist #${parsed.playlistId} (${parsed.items.length} fx · ${parsed.shuffle ? 'shuffle' : 'ordered'})`
+        );
+      }
+    } catch (_) {}
+  }
+
+  $('plShuffle').onchange = () => renderPlaylistBuilder();
+  $('bPlHoliday').onclick = () => {
+    const base = treeModeFirst || 220;
+    plItems = PL_DEFAULTS.map(([fxOffset, sec, sx, ix, enabled]) => ({ fx: base + fxOffset, fxOffset, sec, sx, ix, pal: 0, enabled, isWled: false }));
+    renderPlaylistBuilder();
   };
+  $('bPlWledTop').onclick = () => {
+    const secDef = Math.max(3, Math.min(600, parseInt($('plAllSec').value, 10) || 22));
+    let added = 0;
+    for (const [fx, nm, pal, sx, ix] of WLED_HITS.slice(0, 5)) {
+      const ex = plItems.find(it => it.isWled && it.fx === fx);
+      if (ex) { ex.enabled = true; }
+      else {
+        plItems.unshift({ fx, fxOffset: -1, name: wledEffNames[fx] || nm, pal, sx, ix, sec: secDef, enabled: true, isWled: true });
+        added++;
+      }
+    }
+    renderPlaylistBuilder();
+    toast(L('Добавлены популярные эффекты WLED (' + (added || 5) + ')','Added popular WLED effects (' + (added || 5) + ')'));
+  };
+  $('bPlAddWled').onclick = () => {
+    const fx = parseInt($('plWledSel').value, 10);
+    if (isNaN(fx)) return;
+    const pal = parseInt($('plWledPal').value, 10) || 0;
+    const secDef = Math.max(3, Math.min(600, parseInt($('plAllSec').value, 10) || 22));
+    const nm = wledEffNames[fx] || ($('plWledSel').selectedOptions[0] ? $('plWledSel').selectedOptions[0].textContent : ('WLED #' + fx));
+    const ex = plItems.find(it => it.isWled && it.fx === fx && (it.pal || 0) === pal);
+    if (ex) { ex.enabled = true; }
+    else { plItems.unshift({ fx, fxOffset: -1, name: nm, pal, sx: 120, ix: 150, sec: secDef, enabled: true, isWled: true }); }
+    renderPlaylistBuilder();
+    toast(L('Добавлено в плейлист: ','Added to playlist: ') + nm);
+  };
+  $('bPlAll').onclick = () => {
+    for (const it of plItems) it.enabled = (it.isWled || (it.fxOffset !== 15 && it.fxOffset !== 16));
+    renderPlaylistBuilder();
+  };
+  $('bPlNone').onclick = () => {
+    for (const it of plItems) it.enabled = false;
+    renderPlaylistBuilder();
+  };
+  $('bPlSetSec').onclick = () => {
+    const s = Math.max(3, Math.min(600, parseInt($('plAllSec').value, 10) || 22));
+    $('plAllSec').value = String(s);
+    for (const it of plItems) it.sec = s;
+    renderPlaylistBuilder();
+  };
+  $('bSavePl').onclick = async () => {
+    const chosen = plItems.filter(it => it.enabled);
+    if (!chosen.length) { toast(L('Отметьте хотя бы один эффект','Select at least one effect'), true); return; }
+    const bri = Math.max(10, Math.min(255, parseInt($('sBri').value, 10) || 220));
+    const trSec = Math.max(0, Math.min(15, parseFloat($('plTrSec').value) || 0));
+    const shuffle = $('plShuffle').checked;
+    const autoBoot = $('plBoot').checked;
+    const txt = ($('t3Text').value || '').trim() || 'С Новым Годом!';
+    const txtCols = [hex2rgb($('t3TxtCol').value, [255, 215, 60]), hex2rgb($('t3BgCol').value, [0, 0, 0]), [255, 80, 80]];
+    const base = treeModeFirst || 220;
+    const namedItems = plItems.map(it => ({
+      ...it,
+      fx: it.isWled ? it.fx : (base + it.fxOffset),
+      name: itemLabel(it),
+      text: txt,
+      col: txtCols
+    }));
+    const plan = buildPlaylistPlan(namedItems, {
+      fxBase: base,
+      bri,
+      transitionSec: trSec,
+      shuffle,
+      playlistId: 50,
+      playlistName: isRu ? 'Новогоднее шоу 3D' : 'Holiday 3D Show'
+    });
+    $('bSavePl').disabled = true;
+    try {
+      for (let i = 0; i < plan.presets.length; i++) {
+        $('plStatus').textContent = L(`Сохранение эффектов: ${i + 1} / ${plan.presets.length}…`, `Saving effects: ${i + 1} / ${plan.presets.length}…`);
+        await apiJson('/json/state', plan.presets[i].state);
+        await sleep(110);
+      }
+      $('plStatus').textContent = L('Сохранение плейлиста…', 'Saving playlist…');
+      await apiJson('/json/state', plan.playlistState);
+      await sleep(150);
+      if (autoBoot) {
+        await apiJson('/json/cfg', plan.bootCfg);
+        await sleep(150);
+      } else if (wledInfo && wledInfo.leds && [50, 25, 15, 12].includes(wledInfo.leds.bootps)) {
+        await apiJson('/json/cfg', { def: { ps: 0 } });
+        await sleep(150);
+      }
+      await apiJson('/json/state', { on: true, bri, ps: plan.playlistId });
+      plActiveId = plan.playlistId;
+      plLoadedOnce = true;
+      try { localStorage.setItem('tree3d.plDone', '1'); } catch (_) {}
+      const msg = L(
+        `Плейлист #${plan.playlistId} запущен (${plan.presets.length} эфф. · ${shuffle ? 'вперемешку' : 'по порядку'}${autoBoot ? ' · автозапуск ВКЛ' : ''})!`,
+        `Playlist #${plan.playlistId} running (${plan.presets.length} fx · ${shuffle ? 'shuffle' : 'ordered'}${autoBoot ? ' · boot ON' : ''})!`
+      );
+      $('plStatus').textContent = msg;
+      toast(msg);
+      await refreshAll(false);
+    } catch (e) {
+      $('plStatus').textContent = e.message;
+      toast(e.message, true);
+    } finally {
+      renderPlaylistBuilder();
+    }
+  };
+  populateWledPickers();
+  renderPlaylistBuilder();
 
   // TAB: 3D TREE DRAWING & GIF ANIMATION EDITOR
   const DRAW_W = 24, DRAW_H = 16;

@@ -905,4 +905,49 @@ describe('Tree3D Core JS', () => {
     const sol = core.solveCompassPose(frontMap, cfg, stats);
     assert(sol.ok && sol.mirror === true, `Daylight compass must detect mirror=true despite room clutter: ${JSON.stringify(sol)}`);
   });
+
+  it('builds and round-trip parses custom 3D + WLED playlists with per-effect durations, palettes, order, shuffle, and boot config', () => {
+    const items = [
+      { fx: 240, fxOffset: 20, name: '3D Шары', enabled: true, sec: 30, sx: 115, ix: 170 },
+      { fx: 80,  fxOffset: -1, name: 'Twinklefox', pal: 6, enabled: true, sec: 25, sx: 115, ix: 155, isWled: true },
+      { fx: 223, fxOffset: 3,  name: '3D Сияние', enabled: false, sec: 15, sx: 110, ix: 160 },
+      { fx: 101, fxOffset: -1, name: 'Pacifica', pal: 9, enabled: true, sec: 18, sx: 110, ix: 150, isWled: true },
+      { fx: 237, fxOffset: 17, name: '3D Фейерверк', enabled: true, sec: 45, sx: 135, ix: 175 }
+    ];
+    const plan = core.buildPlaylistPlan(items, { fxBase: 220, bri: 215, transitionSec: 2.0, shuffle: true, playlistId: 50 });
+    assert.strictEqual(plan.presets.length, 4);
+    assert.deepStrictEqual(Array.from(plan.playlistState.playlist.ps), [1, 2, 3, 4]);
+    assert.deepStrictEqual(Array.from(plan.playlistState.playlist.dur), [300, 250, 180, 450]);
+    assert.deepStrictEqual(Array.from(plan.playlistState.playlist.transition), [20, 20, 20, 20]);
+    assert.strictEqual(plan.playlistState.playlist.r, true);
+    assert.strictEqual(plan.bootCfg.def.ps, 50);
+    assert.strictEqual(plan.bootCfg.def.on, true);
+    assert.strictEqual(plan.presets[0].state.seg[0].fx, 240);
+    assert.strictEqual(plan.presets[1].state.seg[0].fx, 80);
+    assert.strictEqual(plan.presets[1].state.seg[0].pal, 6);
+    assert.strictEqual(plan.presets[2].state.seg[0].fx, 101);
+    assert.strictEqual(plan.presets[2].state.seg[0].pal, 9);
+    assert.strictEqual(plan.presets[3].state.seg[0].fx, 237);
+
+    // Simulate WLED /presets.json round-trip for mixed 3D + WLED effects
+    const presetsJson = { '0': {} };
+    for (const p of plan.presets) presetsJson[String(p.id)] = p.state;
+    presetsJson['50'] = plan.playlistState;
+    const parsed = core.parseExistingPlaylist(presetsJson, 220);
+    assert(parsed, 'Expected playlist to parse back cleanly');
+    assert.strictEqual(parsed.playlistId, 50);
+    assert.strictEqual(parsed.shuffle, true);
+    assert.strictEqual(parsed.transitionSec, 2.0);
+    assert.deepStrictEqual(
+      Array.from(parsed.items, x => [x.fx, x.pal, x.sec, x.isWled]),
+      [[240, 0, 30, false], [80, 6, 25, true], [101, 9, 18, true], [237, 0, 45, false]]
+    );
+
+    // Ensure 30 mixed effects fit cleanly with zero collision with playlistId=50
+    const mix30 = Array.from({ length: 30 }, (_, k) => ({ fx: k < 20 ? (220 + k) : (k * 3), name: 'FX' + k, enabled: true, sec: 10 + k }));
+    const bigPlan = core.buildPlaylistPlan(mix30, { fxBase: 220, shuffle: false, playlistId: 50 });
+    assert.strictEqual(bigPlan.presets.length, 30);
+    assert(!bigPlan.playlistState.playlist.ps.includes(50));
+    assert.strictEqual(bigPlan.playlistState.playlist.r, false);
+  });
 });
