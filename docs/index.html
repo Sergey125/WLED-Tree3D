@@ -2636,13 +2636,24 @@ function encodeTreeGif(frames, w, h, delayCs = 25) {
   return new Uint8Array(out);
 }
 
+function utf8TruncBytes(str, maxBytes) {
+  let out = '', bytes = 0;
+  for (const ch of String(str || '')) {
+    const cp = ch.codePointAt(0);
+    const b = cp <= 0x7F ? 1 : (cp <= 0x7FF ? 2 : (cp <= 0xFFFF ? 3 : 4));
+    if (bytes + b > maxBytes) break;
+    out += ch; bytes += b;
+  }
+  return out;
+}
+
 function buildPlaylistPlan(items, opts = {}) {
   const fxBase = (opts.fxBase >= 0) ? opts.fxBase : 220;
   const bri = Math.max(10, Math.min(255, Math.round(opts.bri || 220)));
   const trSec = Math.max(0, Math.min(15, Number(opts.transitionSec !== undefined ? opts.transitionSec : 1.5)));
   const trDs = Math.round(trSec * 10);
   const playlistId = opts.playlistId || 50;
-  const playlistName = opts.playlistName || 'Новогоднее шоу 3D';
+  const playlistName = utf8TruncBytes(opts.playlistName || 'Новогоднее шоу 3D', 30) || 'Tree3D Show';
   const shuffle = !!opts.shuffle;
   const maxItems = Math.max(1, Math.min(48, playlistId - 1));
   const chosen = (Array.isArray(items) ? items : []).filter(it => it && it.enabled).slice(0, maxItems);
@@ -2659,7 +2670,7 @@ function buildPlaylistPlan(items, opts = {}) {
       seg.n = String(it.text).slice(0, 64);
       if (it.col) seg.col = it.col;
     }
-    const nm = String(it.name || ('FX #' + fx)).slice(0, 30);
+    const nm = utf8TruncBytes(it.name || ('FX #' + fx), 30) || ('FX #' + fx);
     presets.push({
       id,
       name: nm,
@@ -2715,7 +2726,11 @@ function parseExistingPlaylist(presetsObj, fxBase = 220, effNames = null) {
     const fxOffset = is3d ? (fx - fxBase) : -1;
     if (fxOffset === 19) continue;
     const dDs = Number(durs[i] !== undefined ? durs[i] : (durs[0] || 220));
-    const nm = (ref && ref.n) || (Array.isArray(effNames) && effNames[fx]) || ('FX #' + fx);
+    const rawNm = (ref && ref.n) ? String(ref.n) : '';
+    const cleanWledNm = (!is3d && Array.isArray(effNames) && effNames[fx])
+      ? effNames[fx]
+      : (rawNm ? rawNm.replace(/\s+·\s+[^·]+$/, '') : ('FX #' + fx));
+    const nm = is3d ? (rawNm || (Array.isArray(effNames) && effNames[fx]) || ('FX #' + fx)) : cleanWledNm;
     items.push({
       fx,
       fxOffset,
@@ -4231,8 +4246,8 @@ function parseExistingPlaylist(presetsObj, fxBase = 220, effNames = null) {
       return isRu ? p[1] : p[0];
     }
     const baseName = it.name || wledEffNames[it.fx] || ('WLED #' + it.fx);
-    const palNm = (it.pal > 0 && wledPalNames[it.pal]) ? (' · ' + wledPalNames[it.pal]) : '';
-    return baseName + palNm;
+    const palSuffix = (it.pal > 0 && wledPalNames[it.pal]) ? (' · ' + wledPalNames[it.pal]) : '';
+    return (palSuffix && !baseName.endsWith(palSuffix)) ? (baseName + palSuffix) : baseName;
   }
 
   function populateWledPickers() {
@@ -4479,17 +4494,36 @@ function parseExistingPlaylist(presetsObj, fxBase = 220, effNames = null) {
       for (let i = 0; i < plan.presets.length; i++) {
         $('plStatus').textContent = L(`Сохранение эффектов: ${i + 1} / ${plan.presets.length}…`, `Saving effects: ${i + 1} / ${plan.presets.length}…`);
         await apiJson('/json/state', plan.presets[i].state);
-        await sleep(110);
+        await sleep(280);
       }
       $('plStatus').textContent = L('Сохранение плейлиста…', 'Saving playlist…');
       await apiJson('/json/state', plan.playlistState);
-      await sleep(150);
+      await sleep(340);
+      // Verify LittleFS committed every preset (async doSaveState on large presets.json can need extra time)
+      try {
+        const vr = await fetch(apiBase + '/presets.json', {cache: 'no-store'});
+        if (vr.ok) {
+          const saved = await vr.json();
+          const missing = plan.presets.filter(p => !saved[String(p.id)] || !saved[String(p.id)].seg);
+          if (missing.length) {
+            for (let m = 0; m < missing.length; m++) {
+              $('plStatus').textContent = L(`Повтор сохранения: ${m + 1} / ${missing.length}…`, `Retrying missing: ${m + 1} / ${missing.length}…`);
+              await apiJson('/json/state', missing[m].state);
+              await sleep(380);
+            }
+          }
+          if (!saved[String(plan.playlistId)] || !saved[String(plan.playlistId)].playlist) {
+            await apiJson('/json/state', plan.playlistState);
+            await sleep(380);
+          }
+        }
+      } catch (_) {}
       if (autoBoot) {
         await apiJson('/json/cfg', plan.bootCfg);
-        await sleep(150);
+        await sleep(220);
       } else if (wledInfo && wledInfo.leds && [50, 25, 15, 12].includes(wledInfo.leds.bootps)) {
         await apiJson('/json/cfg', { def: { ps: 0 } });
-        await sleep(150);
+        await sleep(220);
       }
       await apiJson('/json/state', { on: true, bri, ps: plan.playlistId });
       plActiveId = plan.playlistId;

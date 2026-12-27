@@ -943,6 +943,16 @@ describe('Tree3D Core JS', () => {
       [[240, 0, 30, false], [80, 6, 25, true], [101, 9, 18, true], [237, 0, 45, false]]
     );
 
+    // Ensure long Cyrillic names truncate byte-safely <= 30 UTF-8 bytes (WLED saveName limit is 32 bytes)
+    const longCyr = core.buildPlaylistPlan([{ fx: 240, name: '3D Новогодние ёлочные шары и сияние', enabled: true, sec: 20 }], { playlistName: 'Новогоднее праздничное шоу 3D 2027' });
+    assert(Buffer.byteLength(longCyr.presets[0].name, 'utf8') <= 30, 'Preset name must fit <= 30 UTF-8 bytes');
+    assert(Buffer.byteLength(longCyr.playlistName, 'utf8') <= 30, 'Playlist name must fit <= 30 UTF-8 bytes');
+
+    // Ensure palette suffix in saved WLED preset name does not stack when parsed back
+    presetsJson['2'].n = 'Twinklefox · Party';
+    const parsedNoDup = core.parseExistingPlaylist(presetsJson, 220);
+    assert.strictEqual(parsedNoDup.items[1].name, 'Twinklefox');
+
     // Ensure 30 mixed effects fit cleanly with zero collision with playlistId=50
     const mix30 = Array.from({ length: 30 }, (_, k) => ({ fx: k < 20 ? (220 + k) : (k * 3), name: 'FX' + k, enabled: true, sec: 10 + k }));
     const bigPlan = core.buildPlaylistPlan(mix30, { fxBase: 220, shuffle: false, playlistId: 50 });

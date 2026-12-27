@@ -1,5 +1,12 @@
 # Changelog — WLED-Tree3D
 
+## v1.2.13 (2026-12-27)
+
+- **Bulletproof Playlist Saving, UTF-8 Names & Clean WLED Palette Labels (`tree3d.htm`)**:
+  - Fixed an async LittleFS race in the Playlist Builder (`bSavePl`): when `/presets.json` grew past ~6–7 KB (15+ scenes), rapid `110 ms` preset writes could overwrite WLED's pending `presetToSave` slot before `doSaveState()` finished writing to flash. Now paces saves at `280 ms` and performs a post-save `/presets.json` verification pass that automatically retries any uncommitted preset or playlist entry.
+  - Added UTF-8 byte-safe truncation (`utf8TruncBytes(str, 30)`) in `buildPlaylistPlan()` so Cyrillic preset and playlist names always fit safely within WLED's 32-byte `saveName` buffer without mid-character slicing.
+  - Prevented duplicate palette suffixes (`Twinklefox · Party · Party`) when reloading existing WLED presets from `/presets.json` in `parseExistingPlaylist()` and `itemLabel()`.
+
 ## v1.2.12 (2026-12-27)
 
 - **Interactive Visual 3D + WLED Playlist Builder (`tree3d.htm`)**:
