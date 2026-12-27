@@ -1,6 +1,6 @@
 {
   "name": "wled-tree3d",
-  "version": "1.2.10",
+  "version": "1.2.11",
   "description": "WLED-Tree3D universal 3D Christmas tree firmware and web UI tools",
   "main": "tools/cdata.js",
   "directories": {

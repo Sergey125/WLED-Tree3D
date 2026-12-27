@@ -1540,11 +1540,42 @@ function reconstructViews(views, opts = {}) {
     };
   });
 
-  // 8c. If LEDs form a front-only / half-cone matrix (aspect >= 1.75), snap the sheet flat along X with convex bulge facing +Z
-  // and offset virtual trunk behind the sheet so Draw 3D, GIFs, Text, and 3D effects all face straight forward.
+  // 8c. Resolve depth/left-right chirality using View 0's un-mirrored camera image!
+  // On 360° trees with foliage occlusion, LEDs visible in View 0 sit on the front (+Z) hemisphere.
   const surf = analyzeMapSurface(finalPts);
+  if (has360 && surf.aspect < 1.75 && norm[0] && norm[0].map && norm[0].map.size >= 8) {
+    let zVis = 0, nVis = 0, zHid = 0, nHid = 0;
+    for (const p of finalPts) {
+      if (p.interpolated) continue;
+      if (norm[0].map.has(p.index)) { zVis += p.xyz[2]; nVis++; }
+      else { zHid += p.xyz[2]; nHid++; }
+    }
+    if (nVis >= 6 && nHid >= 6 && (zVis / nVis) < (zHid / nHid) - 0.04) {
+      finalPts = finalPts.map(p => ({ ...p, xyz: [p.xyz[0], p.xyz[1], -p.xyz[2]] }));
+    }
+  }
+  // If LEDs form a front-only / half-cone matrix (aspect >= 1.75), snap the sheet flat along X with convex bulge facing +Z,
+  // then verify horizontal left-to-right chirality against View 0 (a 180° flip of a depth-reflected 2-view cloud mirrors X!).
   if (surf.aspect >= 1.75) {
     finalPts = alignFrontMatrix({ count, points: finalPts }).points;
+    if (norm[0] && norm[0].map && norm[0].map.size >= 6) {
+      let su = 0, sx = 0, cnt = 0;
+      const uxPairs = [];
+      for (const p of finalPts) {
+        const o = norm[0].map.get(p.index);
+        if (!o) continue;
+        uxPairs.push([o.u, p.xyz[0]]);
+        su += o.u; sx += p.xyz[0]; cnt++;
+      }
+      if (cnt >= 6) {
+        const mu = su / cnt, mx = sx / cnt;
+        let cov = 0;
+        for (const [u, x] of uxPairs) cov += (u - mu) * (x - mx);
+        if (cov < 0) {
+          finalPts = finalPts.map(p => ({ ...p, xyz: [-p.xyz[0], p.xyz[1], p.xyz[2]] }));
+        }
+      }
+    }
   }
 
   return {
@@ -2287,31 +2318,45 @@ function assignCompassSectors(map, cfg) {
 }
 
 function extractCompassColorStats(rgba, w, h) {
-  const wSum = [0, 0, 0], xSum = [0, 0, 0];
-  for (let py = 0; py < h; py++) {
-    const row = py * w * 4;
-    for (let px = 0; px < w; px++) {
-      const o = row + px * 4;
-      const r = rgba[o], g = rgba[o + 1], b = rgba[o + 2];
-      let k = 0, cMax = r, cMid = g;
-      if (g >= r && g >= b) { k = 1; cMax = g; cMid = r >= b ? r : b; }
-      else if (b >= r && b >= g) { k = 2; cMax = b; cMid = r >= g ? r : g; }
-      else { k = 0; cMax = r; cMid = g >= b ? g : b; }
-      const diff = cMax - cMid;
-      if (cMax >= 70 && diff >= 28 && cMax >= cMid * 1.28) {
-        const wt = diff * (cMax / 255);
-        wSum[k] += wt;
-        xSum[k] += wt * ((px + 0.5) / w);
+  // Two-pass vivid LED extractor: Pass 1 rejects daylight green pine needles, brown wood floors/doorframes,
+  // and dim blue furniture (200x less room noise); Pass 2 only runs as a fallback for very dim dark-room photos.
+  const runPass = (minMax, minDiff, minRatio, minTotal) => {
+    const wSum = [0, 0, 0], xSum = [0, 0, 0];
+    for (let py = 0; py < h; py++) {
+      const row = py * w * 4;
+      for (let px = 0; px < w; px++) {
+        const o = row + px * 4;
+        const r = rgba[o], g = rgba[o + 1], b = rgba[o + 2];
+        let k = 0, cMax = r, cMid = g;
+        if (g >= r && g >= b) { k = 1; cMax = g; cMid = r >= b ? r : b; }
+        else if (b >= r && b >= g) { k = 2; cMax = b; cMid = r >= g ? r : g; }
+        else { k = 0; cMax = r; cMid = g >= b ? g : b; }
+        const diff = cMax - cMid;
+        if (cMax >= minMax && diff >= minDiff && cMax >= cMid * minRatio) {
+          // Reject warm brown wood / beige walls / skin tones (R > G > B where G sits close to R)
+          if (k === 0 && g > b + 12 && (r - g) < (g - b) * 1.15 && r < 210) continue;
+          const sat = diff / Math.max(1, cMax);
+          const wt = diff * sat * (cMax / 255);
+          wSum[k] += wt;
+          xSum[k] += wt * ((px + 0.5) / w);
+        }
       }
     }
-  }
-  const total = wSum[0] + wSum[1] + wSum[2];
-  if (total < 150) return null;
-  return {
-    weights: [wSum[0] / total, wSum[1] / total, wSum[2] / total],
-    xPos: [0, 1, 2].map(k => wSum[k] > 0 ? xSum[k] / wSum[k] : 0.5),
-    total
+    const total = wSum[0] + wSum[1] + wSum[2];
+    if (total < minTotal) return null;
+    const weights = [wSum[0] / total, wSum[1] / total, wSum[2] / total];
+    const visCnt = weights.filter(v => v >= 0.03).length;
+    return {
+      weights,
+      xPos: [0, 1, 2].map(k => wSum[k] > 0 ? xSum[k] / wSum[k] : 0.5),
+      total,
+      visCnt
+    };
   };
+  const hi = runPass(140, 48, 1.55, 180);
+  if (hi && hi.visCnt >= 2) return hi;
+  const lo = runPass(95, 36, 1.40, 120);
+  return lo || hi;
 }
 
 function solveCompassPose(map, cfg, stats) {

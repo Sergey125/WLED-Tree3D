@@ -7,7 +7,7 @@
  */
 
 // version code in format yymmddb (b = daily build)
-#define VERSION 2612274
+#define VERSION 2612275
 
 // WLED-Tree3D is a dedicated 3D Christmas Tree firmware:
 // strip flat 2D matrix effects/UI (keeping 3D Scrolling Text, 3D GIF Image, and PixelForge) to save Flash & RAM.

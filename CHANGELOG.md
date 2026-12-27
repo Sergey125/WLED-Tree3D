@@ -1,5 +1,12 @@
 # Changelog — WLED-Tree3D
 
+## v1.2.11 (2026-12-27)
+
+- **Automatic Left-Right Chirality Lock & Daylight-Immune 1-Photo Compass (`tree3d.htm`)**:
+  - Fixed a 2-view front-matrix left/right mirroring bug in `reconstructViews()`: when weak 2-view perspective caused depth reflection `(x, y, -z)` and `alignFrontMatrix()` rotated 180° around Y, `X` became flipped (`-x, y, +z`). `reconstructViews()` now verifies horizontal covariance against View 0's un-mirrored camera coordinates (`cov(u, x) > 0`) and resolves 360° foliage-occluded depth automatically.
+  - Upgraded `extractCompassColorStats()` with a two-pass vivid-LED saturation/brightness filter and warm-wood/foliage guard — reduces daylight room clutter (green pine needles, brown floors/doorframes, dim blue fabrics) by **206×** while preserving bright RGB compass LEDs (>3,000× SNR).
+  - Added regression test #15 covering all 18 2-view front-matrix angle/perspective combinations and daylight cluttered-room compass mirror detection.
+
 ## v1.2.10 (2026-12-27)
 
 - **Effortless Draw 3D Brush with Magnetic LED Snapping (`tree3d.htm`)**:

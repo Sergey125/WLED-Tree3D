@@ -825,4 +825,84 @@ describe('Tree3D Core JS', () => {
       assert(err < 2.0, `LED ${idx} snapped to bauble reflection instead of real LED! err=${err.toFixed(2)}`);
     }
   });
+
+  it('preserves true left-right chirality in 2-view front-matrix scans and ignores daylight room clutter in compass photo', () => {
+    // 1. Front-matrix 2-view scans across all angles & weak perspective (where depth flip previously caused 180° X-mirror!)
+    const pts = [];
+    for (let r = 0; r < 9; r++) {
+      for (let c = 0; c < 10; c++) {
+        const y = 0.06 + 0.88 * (r / 8);
+        const hw = 0.36 * (1 - 0.72 * y);
+        const col = (r % 2 === 0) ? c : (9 - c);
+        const frac = col / 9 - 0.5;
+        pts.push([frac * 2 * hw, y, 0.08 + hw * Math.cos(frac * 1.4)]);
+      }
+    }
+    const makeFrontView = (deg, rho) => {
+      const th = deg * Math.PI / 180, ct = Math.cos(th), st = Math.sin(th);
+      const points = {};
+      for (let i = 0; i < pts.length; i++) {
+        const [x, y, z] = pts[i];
+        const xc = x * ct - z * st, zc = x * st + z * ct;
+        const s = 1 / (1 - rho * zc);
+        points[i] = [200 + s * xc * 560, 630 - (0.5 + s * (y - 0.5)) * 560];
+      }
+      return { count: pts.length, size: [400, 700], top: [200, 70], base: [200, 630], points };
+    };
+    for (const deg2 of [-45, -35, -25, 25, 35, 45]) {
+      for (const rho of [0.08, 0.14, 0.22]) {
+        const map = core.reconstructViews([makeFrontView(0, rho), makeFrontView(deg2, rho)], { interpolate: true });
+        let cov = 0;
+        for (const p of map.points) cov += pts[p.index][0] * p.xyz[0];
+        assert(cov > 1.5, `Front-matrix scan mirrored at deg2=${deg2}, rho=${rho}: cov=${cov.toFixed(3)}`);
+      }
+    }
+
+    // 2. Daylight compass photo with sunlit green pine tree, warm brown wood floor/doorframe on right, and blue blanket on right
+    const W = 180, H = 240;
+    const rgba = new Uint8Array(W * H * 4);
+    for (let py = 0; py < H; py++) {
+      for (let px = 0; px < W; px++) {
+        const o = (py * W + px) * 4;
+        let r = 135, g = 130, b = 122;
+        if (px > W * 0.72 || py > H * 0.78) { r = 138; g = 96; b = 62; }
+        if (px > W * 0.78 && py > H * 0.45 && py < H * 0.75) { r = 42; g = 65; b = 108; }
+        const fracY = py / H;
+        if (fracY > 0.12 && fracY < 0.84 && Math.abs(px - W * 0.5) < (fracY - 0.08) * W * 0.42) {
+          r = 48; g = 88; b = 46;
+        }
+        rgba[o] = r; rgba[o + 1] = g; rgba[o + 2] = b; rgba[o + 3] = 255;
+      }
+    }
+    const paintDot = (cx, cy, cr, cg, cb) => {
+      for (let dy = -3; dy <= 3; dy++) {
+        for (let dx = -3; dx <= 3; dx++) {
+          const d2 = dx * dx + dy * dy;
+          if (d2 > 10) continue;
+          const x = Math.round(cx + dx), y = Math.round(cy + dy);
+          if (x < 0 || x >= W || y < 0 || y >= H) continue;
+          const k = Math.exp(-d2 / 5.5), o = (y * W + x) * 4;
+          rgba[o] = Math.min(255, Math.round(rgba[o] + cr * k));
+          rgba[o + 1] = Math.min(255, Math.round(rgba[o + 1] + cg * k));
+          rgba[o + 2] = Math.min(255, Math.round(rgba[o + 2] + cb * k));
+        }
+      }
+    };
+    const frontMap = { count: pts.length, points: pts.map((xyz, index) => ({ index, xyz })) };
+    const cfg = core.compassSectorConfig(frontMap);
+    const sectors = core.assignCompassSectors(frontMap, cfg);
+    for (let i = 0; i < pts.length; i++) {
+      const [x, y] = pts[i], k = sectors.get(i);
+      const px = W * 0.5 - x * W * 0.95;
+      const py = H * (0.85 - y * 0.72);
+      if (k === 0) paintDot(px, py, 225, 18, 18);
+      else if (k === 1) paintDot(px, py, 18, 225, 22);
+      else paintDot(px, py, 20, 35, 230);
+    }
+    const stats = core.extractCompassColorStats(rgba, W, H);
+    assert(stats, 'Daylight compass stats must detect vivid RGB LEDs');
+    assert(stats.xPos[1] < stats.xPos[0] && stats.xPos[0] < stats.xPos[2], `Expected GREEN left < RED center < BLUE right, got ${JSON.stringify(stats.xPos)}`);
+    const sol = core.solveCompassPose(frontMap, cfg, stats);
+    assert(sol.ok && sol.mirror === true, `Daylight compass must detect mirror=true despite room clutter: ${JSON.stringify(sol)}`);
+  });
 });
