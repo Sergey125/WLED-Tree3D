@@ -10,6 +10,182 @@ Tree3D::MapStore tree3dMap;
 
 static const char s_tree3d_file[] PROGMEM = "/tree3d.bin";
 static const char s_tree3d_tmp[]  PROGMEM = "/tree3d.tmp";
+static const char s_tree3d_best[] PROGMEM = "/tree3d_best.bin";
+static constexpr uint8_t kTree3dHistSlots = 4;
+static const char* const kTree3dHistIds[5] = {"best", "b1", "b2", "b3", "b4"};
+static const char* const kTree3dHistPaths[5] = {
+  "/tree3d_best.bin", "/tree3d_b1.bin", "/tree3d_b2.bin", "/tree3d_b3.bin", "/tree3d_b4.bin"
+};
+
+static const char* tree3dResolveHistPath(const String& slot) {
+  for (uint8_t i = 0; i < 5; ++i) {
+    if (slot == kTree3dHistIds[i]) return kTree3dHistPaths[i];
+  }
+  return nullptr;
+}
+
+static bool tree3dInspectFile(const char* path, Tree3D::FileHeader& hdr, bool& flatMode, size_t* outSize = nullptr) {
+  flatMode = false;
+  if (!path || !WLED_FS.exists(path)) return false;
+  File f = WLED_FS.open(path, "r");
+  if (!f) return false;
+  const size_t sz = f.size();
+  const size_t maxSz = sizeof(Tree3D::FileHeader) + size_t(Tree3D::MAX_MAP_LEDS) * sizeof(Tree3D::Point);
+  if (sz < sizeof(Tree3D::FileHeader) || sz > maxSz) { f.close(); return false; }
+  if (f.read(reinterpret_cast<uint8_t*>(&hdr), sizeof(hdr)) != int(sizeof(hdr))) { f.close(); return false; }
+  if (hdr.magic != Tree3D::FILE_MAGIC || hdr.version != Tree3D::FILE_VERSION ||
+      hdr.count == 0 || hdr.count > Tree3D::MAX_MAP_LEDS ||
+      sz < sizeof(Tree3D::FileHeader) + size_t(hdr.count) * sizeof(Tree3D::Point)) {
+    f.close();
+    return false;
+  }
+  if (outSize) *outSize = sz;
+  // Streaming 2-pass flatMode detection (same criterion as MapStore::analyzeSurface, O(1) RAM)
+  float mx = 0.0f, mz = 0.0f, minX = 1e9f, maxX = -1e9f;
+  uint16_t nLo = 0;
+  Tree3D::Point pt;
+  for (uint16_t i = 0; i < hdr.count; ++i) {
+    if (f.read(reinterpret_cast<uint8_t*>(&pt), sizeof(pt)) != int(sizeof(pt))) break;
+    if (!(pt.flags & Tree3D::FLAG_MAPPED)) continue;
+    const float x = float(pt.x) * Tree3D::INV_COORD_SCALE;
+    const float y = float(pt.y) * Tree3D::INV_COORD_SCALE;
+    const float z = float(pt.z) * Tree3D::INV_COORD_SCALE;
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < 0.78f) { mx += x; mz += z; nLo++; }
+  }
+  if (nLo >= 12 && maxX > minX + 0.05f && f.seek(sizeof(Tree3D::FileHeader))) {
+    mx /= float(nLo);
+    mz /= float(nLo);
+    float cxx = 0.0f, czz = 0.0f, cxz = 0.0f;
+    for (uint16_t i = 0; i < hdr.count; ++i) {
+      if (f.read(reinterpret_cast<uint8_t*>(&pt), sizeof(pt)) != int(sizeof(pt))) break;
+      if (!(pt.flags & Tree3D::FLAG_MAPPED)) continue;
+      const float y = float(pt.y) * Tree3D::INV_COORD_SCALE;
+      if (y < 0.78f) {
+        const float dx = float(pt.x) * Tree3D::INV_COORD_SCALE - mx;
+        const float dz = float(pt.z) * Tree3D::INV_COORD_SCALE - mz;
+        cxx += dx * dx; czz += dz * dz; cxz += dx * dz;
+      }
+    }
+    const float tr = cxx + czz;
+    const float disc = sqrtf(fmaxf(0.0f, (cxx - czz) * (cxx - czz) + 4.0f * cxz * cxz));
+    const float l1 = 0.5f * (tr + disc);
+    const float l2 = fmaxf(1e-7f, 0.5f * (tr - disc));
+    flatMode = sqrtf(l1 / l2) >= 1.75f;
+  }
+  f.close();
+  return true;
+}
+
+static bool tree3dFilesEqualBuf(const char* path, const uint8_t* data, size_t len) {
+  if (!path || !data || !WLED_FS.exists(path)) return false;
+  File f = WLED_FS.open(path, "r");
+  if (!f) return false;
+  if (f.size() != len) { f.close(); return false; }
+  uint8_t chunk[128];
+  size_t off = 0;
+  while (off < len) {
+    const size_t n = (len - off > sizeof(chunk)) ? sizeof(chunk) : (len - off);
+    if (f.read(chunk, n) != int(n) || memcmp(chunk, data + off, n) != 0) {
+      f.close();
+      return false;
+    }
+    off += n;
+  }
+  f.close();
+  return true;
+}
+
+static bool tree3dFilesEqualPaths(const char* pathA, const char* pathB) {
+  if (!pathA || !pathB || !WLED_FS.exists(pathA) || !WLED_FS.exists(pathB)) return false;
+  File fa = WLED_FS.open(pathA, "r");
+  File fb = WLED_FS.open(pathB, "r");
+  if (!fa || !fb || fa.size() != fb.size()) {
+    if (fa) fa.close();
+    if (fb) fb.close();
+    return false;
+  }
+  uint8_t ba[128], bb[128];
+  size_t rem = fa.size();
+  while (rem > 0) {
+    const size_t n = rem > sizeof(ba) ? sizeof(ba) : rem;
+    if (fa.read(ba, n) != int(n) || fb.read(bb, n) != int(n) || memcmp(ba, bb, n) != 0) {
+      fa.close(); fb.close();
+      return false;
+    }
+    rem -= n;
+  }
+  fa.close(); fb.close();
+  return true;
+}
+
+static bool tree3dCopyFile(const char* src, const char* dst) {
+  if (!src || !dst || !WLED_FS.exists(src)) return false;
+  File fs = WLED_FS.open(src, "r");
+  if (!fs) return false;
+  File fd = WLED_FS.open(FPSTR(s_tree3d_tmp), "w");
+  if (!fd) { fs.close(); return false; }
+  uint8_t buf[256];
+  size_t total = 0;
+  const size_t expected = fs.size();
+  while (total < expected) {
+    const size_t n = (expected - total > sizeof(buf)) ? sizeof(buf) : (expected - total);
+    const int rd = fs.read(buf, n);
+    if (rd <= 0) break;
+    if (fd.write(buf, size_t(rd)) != size_t(rd)) { total = 0; break; }
+    total += size_t(rd);
+  }
+  fs.close();
+  fd.close();
+  if (total != expected) {
+    WLED_FS.remove(FPSTR(s_tree3d_tmp));
+    return false;
+  }
+  if (WLED_FS.exists(dst)) WLED_FS.remove(dst);
+  if (!WLED_FS.rename(FPSTR(s_tree3d_tmp), dst)) {
+    WLED_FS.remove(FPSTR(s_tree3d_tmp));
+    return false;
+  }
+  return true;
+}
+
+static bool tree3dIsBetterHeader(const Tree3D::FileHeader& cand, const Tree3D::FileHeader& ref, uint16_t stripLen) {
+  if (stripLen > 0) {
+    if (cand.count == stripLen && ref.count != stripLen) return true;
+    if (cand.count != stripLen && ref.count == stripLen) return false;
+  }
+  if (cand.mappedCount != ref.mappedCount) return cand.mappedCount > ref.mappedCount;
+  if (ref.medianErrX100 == 0) return false;
+  if (cand.medianErrX100 == 0) return true;
+  return cand.medianErrX100 < ref.medianErrX100;
+}
+
+static void tree3dArchiveCurrent(const uint8_t* incomingData, size_t incomingLen) {
+  Tree3D::FileHeader curHdr{};
+  bool curFlat = false;
+  if (!tree3dInspectFile("/tree3d.bin", curHdr, curFlat)) return;
+  if (incomingData && incomingLen && tree3dFilesEqualBuf("/tree3d.bin", incomingData, incomingLen)) return;
+
+  const uint16_t stripLen = strip.getLengthTotal();
+  Tree3D::FileHeader bestHdr{};
+  bool bestFlat = false;
+  if (!tree3dInspectFile("/tree3d_best.bin", bestHdr, bestFlat) || tree3dIsBetterHeader(curHdr, bestHdr, stripLen)) {
+    tree3dCopyFile("/tree3d.bin", "/tree3d_best.bin");
+  }
+
+  if (!tree3dFilesEqualPaths("/tree3d.bin", kTree3dHistPaths[1])) {
+    if (WLED_FS.exists(kTree3dHistPaths[kTree3dHistSlots])) {
+      WLED_FS.remove(kTree3dHistPaths[kTree3dHistSlots]);
+    }
+    for (int i = int(kTree3dHistSlots) - 1; i >= 1; --i) {
+      if (WLED_FS.exists(kTree3dHistPaths[i])) {
+        WLED_FS.rename(kTree3dHistPaths[i], kTree3dHistPaths[i + 1]);
+      }
+    }
+    tree3dCopyFile("/tree3d.bin", kTree3dHistPaths[1]);
+  }
+}
 
 struct Tree3DSeqState {
   bool active = false;
@@ -136,10 +312,12 @@ void tree3dInit() {
   f.close();
 }
 
-static bool tree3dSaveBinary(const uint8_t* data, size_t len) {
+static bool tree3dSaveBinary(const uint8_t* data, size_t len, bool archivePrev = true) {
   // Validate into temporary store before touching flash or live RAM state.
   Tree3D::MapStore next;
   if (!next.loadBinary(data, len)) return false;
+
+  if (archivePrev) tree3dArchiveCurrent(data, len);
 
   File f = WLED_FS.open(FPSTR(s_tree3d_tmp), "w");
   if (!f) return false;
@@ -160,6 +338,15 @@ static bool tree3dSaveBinary(const uint8_t* data, size_t len) {
   tree3dMap = std::move(next);
   tree3dMap.revision = nextRev;
   tree3dSetEnabled(true);
+
+  // Also keep /tree3d_best.bin updated if the newly saved map beats the previous best
+  Tree3D::FileHeader bestHdr{};
+  bool bestFlat = false;
+  if (!tree3dInspectFile("/tree3d_best.bin", bestHdr, bestFlat) ||
+      tree3dIsBetterHeader(tree3dMap.header, bestHdr, strip.getLengthTotal())) {
+    tree3dCopyFile("/tree3d.bin", "/tree3d_best.bin");
+  }
+
   updateFSInfo();
   return true;
 }
@@ -503,12 +690,129 @@ void tree3dRegisterRoutes(AsyncWebServer& server) {
       request->send(401, FPSTR(CONTENT_TYPE_JSON), F("{\"error\":\"PIN required\"}"));
       return;
     }
+    // Preserve previous calibration in rollback history before resetting to default cone
+    tree3dArchiveCurrent(nullptr, 0);
     tree3dMap.clear();
     if (WLED_FS.exists(FPSTR(s_tree3d_file))) {
       WLED_FS.remove(FPSTR(s_tree3d_file));
       updateFSInfo();
     }
     request->send(200, FPSTR(CONTENT_TYPE_JSON), F("{\"ok\":true,\"hasMap\":false}"));
+  });
+
+  // Calibration history & 1-click rollback (auto-preserved best + 4 recent previous calibrations)
+  server.on(F("/api/tree3d/history"), HTTP_GET, [](AsyncWebServerRequest* request) {
+    AsyncResponseStream* res = request->beginResponseStream(FPSTR(CONTENT_TYPE_JSON));
+    res->print(F("{\"slots\":["));
+    bool first = true;
+    for (uint8_t i = 0; i < 5; ++i) {
+      Tree3D::FileHeader hdr{};
+      bool flat = false;
+      size_t sz = 0;
+      if (!tree3dInspectFile(kTree3dHistPaths[i], hdr, flat, &sz)) continue;
+      const bool same = tree3dMap.loaded && tree3dFilesEqualPaths("/tree3d.bin", kTree3dHistPaths[i]);
+      if (!first) res->write(',');
+      first = false;
+      res->printf_P(
+        PSTR("{\"id\":\"%s\",\"isBest\":%s,\"count\":%u,\"mapped\":%u,\"interpolated\":%u,"
+             "\"views\":%u,\"treeHeightCm\":%u,\"medianErrorPx\":%.2f,\"flatMode\":%s,\"sameAsCurrent\":%s}"),
+        kTree3dHistIds[i],
+        (i == 0) ? "true" : "false",
+        unsigned(hdr.count), unsigned(hdr.mappedCount), unsigned(hdr.interpCount),
+        unsigned(hdr.viewCount), unsigned(hdr.treeHeightCm ? hdr.treeHeightCm : 180),
+        float(hdr.medianErrX100) / 100.0f,
+        flat ? "true" : "false",
+        same ? "true" : "false"
+      );
+    }
+    res->print(F("]}"));
+    request->send(res);
+  });
+
+  server.on(F("/api/tree3d/history"), HTTP_POST, [](AsyncWebServerRequest* request) {
+    if (tree3dPinLocked()) {
+      request->send(401, FPSTR(CONTENT_TYPE_JSON), F("{\"error\":\"PIN required\"}"));
+      return;
+    }
+    const String op = request->hasParam(F("op")) ? request->getParam(F("op"))->value() : F("restore");
+    if (op == F("pin")) {
+      Tree3D::FileHeader hdr{};
+      bool flat = false;
+      if (!tree3dInspectFile("/tree3d.bin", hdr, flat) || !tree3dCopyFile("/tree3d.bin", "/tree3d_best.bin")) {
+        request->send(400, FPSTR(CONTENT_TYPE_JSON), F("{\"error\":\"No saved 3D map to pin\"}"));
+        return;
+      }
+      updateFSInfo();
+      request->send(200, FPSTR(CONTENT_TYPE_JSON), F("{\"ok\":true,\"pinned\":true}"));
+      return;
+    }
+    if (op == F("delete")) {
+      const String slot = request->hasParam(F("slot")) ? request->getParam(F("slot"))->value() : F("");
+      if (slot == F("all")) {
+        for (uint8_t i = 0; i < 5; ++i) {
+          if (WLED_FS.exists(kTree3dHistPaths[i])) WLED_FS.remove(kTree3dHistPaths[i]);
+        }
+        updateFSInfo();
+        request->send(200, FPSTR(CONTENT_TYPE_JSON), F("{\"ok\":true}"));
+        return;
+      }
+      const char* p = tree3dResolveHistPath(slot);
+      if (!p) {
+        request->send(400, FPSTR(CONTENT_TYPE_JSON), F("{\"error\":\"Invalid history slot\"}"));
+        return;
+      }
+      if (WLED_FS.exists(p)) {
+        WLED_FS.remove(p);
+        updateFSInfo();
+      }
+      request->send(200, FPSTR(CONTENT_TYPE_JSON), F("{\"ok\":true}"));
+      return;
+    }
+    if (op == F("restore")) {
+      const String slot = request->hasParam(F("slot")) ? request->getParam(F("slot"))->value() : F("b1");
+      const char* p = tree3dResolveHistPath(slot);
+      if (!p || !WLED_FS.exists(p)) {
+        request->send(404, FPSTR(CONTENT_TYPE_JSON), F("{\"error\":\"Backup slot not found\"}"));
+        return;
+      }
+      File f = WLED_FS.open(p, "r");
+      if (!f) {
+        request->send(500, FPSTR(CONTENT_TYPE_JSON), F("{\"error\":\"Failed to open backup\"}"));
+        return;
+      }
+      const size_t sz = f.size();
+      const size_t maxSz = sizeof(Tree3D::FileHeader) + size_t(Tree3D::MAX_MAP_LEDS) * sizeof(Tree3D::Point);
+      if (sz < sizeof(Tree3D::FileHeader) || sz > maxSz) {
+        f.close();
+        request->send(400, FPSTR(CONTENT_TYPE_JSON), F("{\"error\":\"Corrupt backup file\"}"));
+        return;
+      }
+      uint8_t* buf = (uint8_t*)malloc(sz);
+      if (!buf) {
+        f.close();
+        request->send(500, FPSTR(CONTENT_TYPE_JSON), F("{\"error\":\"Out of memory\"}"));
+        return;
+      }
+      const int rd = f.read(buf, sz);
+      f.close();
+      const bool ok = (rd >= 0 && size_t(rd) == sz) && tree3dSaveBinary(buf, sz, true);
+      free(buf);
+      if (!ok) {
+        request->send(400, FPSTR(CONTENT_TYPE_JSON), F("{\"error\":\"Failed to restore backup\"}"));
+        return;
+      }
+      AsyncResponseStream* res = request->beginResponseStream(FPSTR(CONTENT_TYPE_JSON));
+      res->printf_P(
+        PSTR("{\"ok\":true,\"restored\":\"%s\",\"count\":%u,\"mapped\":%u,\"interpolated\":%u,\"views\":%u,\"medianErrorPx\":%.2f,\"flatMode\":%s}"),
+        slot.c_str(),
+        unsigned(tree3dMap.header.count), unsigned(tree3dMap.header.mappedCount), unsigned(tree3dMap.header.interpCount),
+        unsigned(tree3dMap.header.viewCount), float(tree3dMap.header.medianErrX100) / 100.0f,
+        tree3dMap.flatMode ? "true" : "false"
+      );
+      request->send(res);
+      return;
+    }
+    request->send(400, FPSTR(CONTENT_TYPE_JSON), F("{\"error\":\"Unknown history op\"}"));
   });
 
   // POST /api/tree3d/map accepts compact binary TR3D payload (20B header + 8B/LED)

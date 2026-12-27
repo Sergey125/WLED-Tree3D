@@ -960,4 +960,97 @@ describe('Tree3D Core JS', () => {
     assert(!bigPlan.playlistState.playlist.ps.includes(50));
     assert.strictEqual(bigPlan.playlistState.playlist.r, false);
   });
+
+  it('rejects diffuse ornament reflections, removes ornament Z-spikes on occluded trees, and guards against calibration downgrades', () => {
+    // 1. Diffuse large dim reflection on a white ornament when real LED is blocked behind an ornament
+    const W = 120, H = 120, count = 40;
+    const dark = new Uint8Array(W * H).fill(28);
+    const dec = new core.PatternDecoder(dark, W, H, count, -1);
+    const ver = new core.PatternDecoder(dark, W, H, count, -1);
+    const bits = 6;
+    const drawDot = (buf, cx, cy, amp, rad, soft = 0.45) => {
+      for (let dy = -rad; dy <= rad; dy++) {
+        for (let dx = -rad; dx <= rad; dx++) {
+          const d2 = dx * dx + dy * dy;
+          if (d2 > rad * rad) continue;
+          const x = cx + dx, y = cy + dy;
+          if (x < 0 || x >= W || y < 0 || y >= H) continue;
+          const v = Math.round(amp * Math.exp(-d2 / Math.max(1.2, rad * rad * soft)));
+          const i = y * W + x;
+          buf[i] = Math.min(255, buf[i] + v);
+        }
+      }
+    };
+    for (let b = 0; b < bits; b++) {
+      const a = new Uint8Array(dark), inv = new Uint8Array(dark);
+      // LED 5 = real compact bright LED (small radius 2, peak ~95)
+      drawDot(((5 >> b) & 1) ? a : inv, 35, 50, 95, 2, 0.45);
+      // LED 12 = hidden behind white snowflake -> ONLY wide dim diffuse glow (radius 5, ~45 px area, peak ~26)
+      drawDot(((12 >> b) & 1) ? a : inv, 82, 62, 26, 5, 1.35);
+      dec.addSig(b, a, inv);
+    }
+    for (let c = 0; c < 4; c++) {
+      const a = new Uint8Array(dark), inv = new Uint8Array(dark);
+      drawDot(((core.ledChecksum(5) >> c) & 1) ? a : inv, 35, 50, 95, 2, 0.45);
+      drawDot(((core.ledChecksum(12) >> c) & 1) ? a : inv, 82, 62, 26, 5, 1.35);
+      ver.addSig(c, a, inv);
+    }
+    const cands = dec.candidates(ver);
+    assert(cands[5].length >= 1, 'Real compact LED 5 must be detected');
+    assert.strictEqual(cands[12].length, 0, 'Large dim diffuse glow on ornament for occluded LED 12 must be rejected');
+
+    // 2. Front-matrix corner tree with heavy ornaments: 3 narrow views (-20°, 0°, +22°), 25% occluded + 8 ornament glints
+    const N = 96;
+    const truth = [];
+    for (let i = 0; i < N; i++) {
+      const row = Math.floor(i / 12), col = i % 12;
+      const frac = (row % 2 === 0) ? (col / 11) : (1 - col / 11);
+      const y = 0.06 + (row / 7) * 0.86;
+      const hw = 0.34 * (1 - 0.72 * y);
+      const x = (frac * 2 - 1) * hw;
+      const z = 0.06 * Math.cos((frac * 2 - 1) * 1.15);
+      truth.push([x, y, z]);
+    }
+    const Hpx = 800, cx = 400, by = 880, ty = 80;
+    const camDefs = [
+      { th: -20 * Math.PI / 180, rho: 0.22, e: 0.48, du: 0, dv: 0 },
+      { th: 0,                   rho: 0.22, e: 0.48, du: 0, dv: 0 },
+      { th:  22 * Math.PI / 180, rho: 0.22, e: 0.48, du: 0, dv: 0 }
+    ];
+    const views = camDefs.map((cam, k) => {
+      const points = {};
+      for (let i = 0; i < N; i++) {
+        // Occlude ~25% of LEDs behind ornaments in view-dependent patterns
+        if ((i + k * 3) % 4 === 0) continue;
+        const [u, v] = core.projCam(truth[i], cam);
+        let px = cx + u * Hpx;
+        let py = by - v * Hpx;
+        // Inject severe glossy-bauble reflection shift (+26 px) on 6 scattered LEDs in one view
+        if (k === 1 && (i === 14 || i === 29 || i === 41 || i === 55 || i === 68 || i === 81)) {
+          px += 26; py -= 14;
+        }
+        points[i] = [Math.round(px * 10) / 10, Math.round(py * 10) / 10];
+      }
+      return { count: N, size: [800, 960], top: [cx, ty], base: [cx, by], points };
+    });
+    const rec = core.reconstructViews(views, { interpolate: true });
+    assert(rec.points.length >= 90, `Expected nearly complete map with ornament interpolation, got ${rec.points.length}`);
+    assert(rec.median_error_px <= 3.0, `Expected low error despite ornament glints, got ${rec.median_error_px}px`);
+    const surf = core.analyzeMapSurface(rec.points);
+    assert(surf.flatMode === true, `Front-matrix tree with ornaments must stay flatMode=true (aspect=${surf.aspect})`);
+
+    // 3. TR3D header parsing & calibration downgrade guard
+    const goodBin = core.encodeTR3D({ version: 1, count: 97, tree_height_cm: 180, views_count: 2, median_error_px: 1.62, points: Array.from({ length: 97 }, (_, i) => ({ index: i, xyz: [0, i / 97, 0.1], views: i < 90 ? 2 : 0, interpolated: i >= 90 })) });
+    const badBin  = core.encodeTR3D({ version: 1, count: 97, tree_height_cm: 180, views_count: 3, median_error_px: 4.71, points: Array.from({ length: 97 }, (_, i) => ({ index: i, xyz: [0, i / 97, 0.1], views: i < 65 ? 2 : 0, interpolated: i >= 65 })) });
+    const goodHdr = core.parseTR3DHeader(goodBin);
+    const badHdr  = core.parseTR3DHeader(badBin);
+    assert.strictEqual(goodHdr.mapped, 90);
+    assert.strictEqual(goodHdr.medianErrorPx, 1.62);
+    assert.strictEqual(badHdr.mapped, 65);
+    assert.strictEqual(badHdr.medianErrorPx, 4.71);
+    const curGood = { hasMap: true, count: 97, mapped: 90, medianErrorPx: 1.62 };
+    assert.strictEqual(core.shouldWarnMapDowngrade(curGood, badHdr), true, 'Must warn when ornament scan downgrades 90/97 -> 65/97');
+    assert.strictEqual(core.shouldWarnMapDowngrade(curGood, goodHdr), false, 'Must not warn on equal quality map');
+    assert.strictEqual(core.shouldWarnMapDowngrade({ hasMap: true, count: 97, mapped: 65, medianErrorPx: 4.71 }, goodHdr), false, 'Must not warn on upgrade');
+  });
 });

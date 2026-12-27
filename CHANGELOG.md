@@ -1,5 +1,16 @@
 # Changelog — WLED-Tree3D
 
+## v1.2.14 (2026-12-27)
+
+- **Automatic Calibration History & 1-Click Rollback (`tree3d.cpp`, `tree3d.htm`)**:
+  - Every new calibration save (`POST /api/tree3d/map`) or reset (`DELETE /api/tree3d/map`) now automatically archives the previous `/tree3d.bin` right inside controller Flash (`/tree3d_b1.bin`..`/tree3d_b4.bin`) AND separately preserves the highest-quality calibration in `/tree3d_best.bin` (never rolled off even after multiple retries).
+  - Added `/api/tree3d/history` (`GET` list with stats & `flatMode`, `POST op=restore|pin|delete`, PIN-protected) and the **⏪ История калибровок и откат** section in the `3D Map` tab with **«⭐ Закрепить текущую как лучшую»** and 1-click **«↩ Откатить»** (restoring also archives the active map first, so every rollback is reversible).
+  - Added a **Quality-Downgrade Guard** (`parseTR3DHeader` + `shouldWarnMapDowngrade`) that warns before overwriting a better map with a noisier scan.
+- **Ornament-Occlusion & Diffuse-Glow Scanner Protection (`tree3d.htm`)**:
+  - Rejects large dim diffuse reflections on matte/white Christmas ornaments and snowflakes (`sz >= 18 && peak < 38`) when the true LED is blocked behind an ornament.
+  - Added narrow-baseline 3-view coarse search (`16°+` for corner trees), adaptive reprojection outlier trimming (`> max(4.5 px, 2.8 × median)`), robust median-capped wire-step estimation, and a local 3D wire-spike filter (`Step 7c`) that removes single ornament-glint Z-jumps so occluded LEDs interpolate smoothly along the wire and preserve `flatMode`.
+  - Added regression test #17 in `tools/tree3d-core-test.js`.
+
 ## v1.2.13 (2026-12-27)
 
 - **Bulletproof Playlist Saving, UTF-8 Names & Clean WLED Palette Labels (`tree3d.htm`)**:

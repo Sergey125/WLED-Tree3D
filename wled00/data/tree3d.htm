@@ -262,7 +262,7 @@ audio{width:100%;margin-top:6px;border-radius:12px}
     </div>
 
     <div class="sec">
-      <h3 data-i="mapFileTitle">Файл 3D-карты и плейлист</h3>
+      <h3 data-i="mapFileTitle">Файл 3D-карты и утилиты</h3>
       <div class="row">
         <button class="btn sm" id="bShowMissing" data-i="showMiss">Показать пропущенные</button>
         <label class="btn sm" style="cursor:pointer"><span data-i="impMap">Загрузить map.json</span><input id="fMap" type="file" accept=".json,application/json" class="hide"></label>
@@ -273,6 +273,15 @@ audio{width:100%;margin-top:6px;border-radius:12px}
         <a class="btn" id="lPf" href="/pixelforge.htm" data-i="btnPf">Загрузить GIF / Текст (PixelForge)</a>
       </div>
       <div class="note" id="mapMeta">—</div>
+    </div>
+
+    <div class="sec" id="histSec">
+      <h3 data-i="histTitle">⏪ История калибровок и откат</h3>
+      <div class="note" data-i="histHint">Перед каждой новой калибровкой (или сбросом) контроллер автоматически сохраняет предыдущую карту и отдельно хранит ⭐ лучшую — можно откатиться в 1 клик.</div>
+      <div class="row">
+        <button class="btn sm ok" type="button" id="bPinMap" data-i="pinMap">⭐ Закрепить текущую как лучшую</button>
+      </div>
+      <div class="vlist" id="histList"></div>
     </div>
   </section>
 
@@ -826,6 +835,9 @@ class PatternDecoder {
         if (y + 1 < height) enq(i + width);
       }
       if (sz >= minSz && sz <= codes.length * maxSzFrac && ok >= (lumaMode ? 0.20 : 0.15) * mass && ok > bad) {
+        // Reject diffuse dim reflections on matte/white Christmas ornaments & snowflakes
+        // (point-source LEDs have high peak/sqrt(area) concentration even in daylight; diffuse bounces are wide & dim).
+        if (lumaMode && sz >= 10 && peak < 45 && (peak / Math.sqrt(sz)) < 8.5) continue;
         const meanW = mass / Math.max(1, sz);
         // Weight compact high-peak LED dots strongly over diffuse glossy-ornament reflections
         const quality = Math.round(peak * 2.2 + meanW * 1.2 + Math.min(sz, 16) * 0.5);
@@ -1230,7 +1242,7 @@ function reconstructViews(views, opts = {}) {
     const act3 = new Set([vA, vB, vC]);
     for (const sign of [1, -1]) {
       let sBest = Infinity, sThB = sign * 90 * deg, sThC = 180 * deg;
-      for (let dB = 25; dB <= 155; dB += 8) {
+      for (let dB = 16; dB <= 156; dB += 7) {
         cams[vB].th = sign * dB * deg;
         const pts2 = triangulateAll(perLed, active, cams);
         if (pts2.size < 8) continue;
@@ -1404,11 +1416,20 @@ function reconstructViews(views, opts = {}) {
   rawRecs.sort((a, b) => a.index - b.index);
   if (rawRecs.length < 12) throw new Error('Связалось меньше 12 LED (' + rawRecs.length + '). Добавьте ракурс.');
 
+  // 5b. Adaptive reprojection outlier trim: drops glossy-ornament reflection outliers before spatial/wire filtering.
+  let cleanRecs = rawRecs;
+  if (rawRecs.length >= 20) {
+    const medRawErr = quantile(rawRecs.map(r => r.error_px), 0.5);
+    const adaptiveMaxErr = Math.max(4.5, medRawErr * 2.8);
+    const trimmed = rawRecs.filter(r => r.error_px <= adaptiveMaxErr);
+    if (trimmed.length >= 14) cleanRecs = trimmed;
+  }
+
   // 6. Spatial radial outlier rejection.
-  const spatial = rawRecs.filter(r => {
+  const spatial = cleanRecs.filter(r => {
     const lat = Math.hypot(r.xyz[0], r.xyz[2]), y = r.xyz[1];
     if (y < -0.08 || y > 1.08) return false;
-    const band = rawRecs.filter(o => Math.abs(o.xyz[1] - y) < 0.12).map(o => Math.hypot(o.xyz[0], o.xyz[2]));
+    const band = cleanRecs.filter(o => Math.abs(o.xyz[1] - y) < 0.12).map(o => Math.hypot(o.xyz[0], o.xyz[2]));
     if (band.length >= 12) {
       const q25 = quantile(band, 0.25), q75 = quantile(band, 0.75);
       if (lat > q75 + Math.max(0.06, 1.8 * (q75 - q25))) return false;
@@ -1436,8 +1457,8 @@ function reconstructViews(views, opts = {}) {
     }
   }
   const med1 = adjSteps.length >= 4 ? quantile(adjSteps, 0.5) : 0.08;
-  const q80 = adjSteps.length >= 4 ? quantile(adjSteps, 0.80) : med1 * 1.35;
-  const autoStep = Math.max(0.06, Math.min(0.35, Math.max(med1 * 2.6, q80 * 1.9)));
+  const q75 = adjSteps.length >= 4 ? quantile(adjSteps, 0.75) : med1 * 1.30;
+  const autoStep = Math.max(0.055, Math.min(0.30, Math.max(med1 * 2.45, Math.min(q75, med1 * 1.55) * 1.85)));
   const maxStepNorm = hasManualScale ? Math.max(opts.maxSpacingCm / opts.treeHeightCm, autoStep) : autoStep;
 
   const scores = new Int32Array(n).fill(1);
@@ -1528,7 +1549,35 @@ function reconstructViews(views, opts = {}) {
     }
     if (!added) break;
   }
-  const recovered = Array.from(recByIdx.values()).sort((a, b) => a.index - b.index);
+  let recovered = Array.from(recByIdx.values()).sort((a, b) => a.index - b.index);
+
+  // 7c. Local 3D wire-spike filter: drops single LEDs pushed off the wire (e.g. Z-depth jump from an ornament glint
+  // or partial occlusion) when immediate same-bus neighbors agree cleanly, letting Step 8 interpolate them smoothly.
+  if (recovered.length >= 16) {
+    const spikeThr = Math.max(0.14, med1 * 2.15);
+    const keep = [];
+    for (let i = 0; i < recovered.length; i++) {
+      const curP = recovered[i];
+      if (i > 0 && i + 1 < recovered.length) {
+        const a = recovered[i - 1], b = recovered[i + 1];
+        const span = b.index - a.index;
+        if (span <= 4 && !crossesBusBreak(a.index, b.index, busBreaks)) {
+          const dAB = Math.hypot(b.xyz[0] - a.xyz[0], b.xyz[1] - a.xyz[1], b.xyz[2] - a.xyz[2]);
+          if (dAB <= maxStepNorm * span * 1.15) {
+            const t = (curP.index - a.index) / span;
+            const lx = a.xyz[0] + (b.xyz[0] - a.xyz[0]) * t;
+            const ly = a.xyz[1] + (b.xyz[1] - a.xyz[1]) * t;
+            const lz = a.xyz[2] + (b.xyz[2] - a.xyz[2]) * t;
+            const dev = Math.hypot(curP.xyz[0] - lx, curP.xyz[1] - ly, curP.xyz[2] - lz);
+            if (dev > spikeThr) continue;
+          }
+        }
+      }
+      keep.push(curP);
+    }
+    if (keep.length >= 12) recovered = keep;
+  }
+  const medErrClean = Math.round(quantile(recovered.map(r => r.error_px), 0.5) * 100) / 100;
 
   // 8. Optional linear interpolation of remaining fully-occluded LEDs between known points (never across bus breaks).
   let finalPts = recovered;
@@ -1627,9 +1676,34 @@ function reconstructViews(views, opts = {}) {
     count,
     tree_height_cm: treeHeightCm || 180,
     views_count: activeList.length,
-    median_error_px: medErr,
+    median_error_px: medErrClean,
     points: finalPts
   };
+}
+
+function parseTR3DHeader(bytes) {
+  if (!bytes || bytes.byteLength < 20) return null;
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (dv.getUint32(0, true) !== TR3D_MAGIC || dv.getUint16(4, true) !== 1) return null;
+  const count = dv.getUint16(6, true);
+  if (!count || bytes.byteLength < 20 + count * 8) return null;
+  return {
+    count,
+    mapped: dv.getUint16(8, true),
+    interpolated: dv.getUint16(10, true),
+    treeHeightCm: dv.getUint16(12, true) || 180,
+    medianErrorPx: Math.round(dv.getUint16(14, true)) / 100,
+    views: dv.getUint8(16)
+  };
+}
+
+function shouldWarnMapDowngrade(curInfo, nextHdr) {
+  if (!curInfo || !curInfo.hasMap || !nextHdr) return false;
+  if ((curInfo.mapped || 0) < 15) return false;
+  if (curInfo.count && nextHdr.count && curInfo.count !== nextHdr.count) return false;
+  if (nextHdr.mapped < curInfo.mapped - 4) return true;
+  if (curInfo.medianErrorPx > 0 && nextHdr.medianErrorPx > curInfo.medianErrorPx + 1.25) return true;
+  return false;
 }
 
 function quantCoord(v) {
@@ -2774,8 +2848,11 @@ function parseExistingPlaylist(presetsObj, fxBase = 220, effNames = null) {
     wizTitle:'Quick Tree Setup',wiz1:'1. LED Pin & Count',wiz2:'2. Camera Scan',wiz3:'3. 1-Photo Front',wiz4:'4. 3D Playlist',
     showMiss:'Highlight Missing LEDs',tplLbl:'Templates:',toolUndo:'↶ Undo',drawPreset:'★ Save Preset',savedGifs:'Saved GIFs on Tree',
     chNy:'Happy New Year!',chClk:'🕒 Clock',chDate:'📅 Date',tplStar:'⭐ Star',tplHeart:'❤️ Heart',tplSnow:'❄️ Snowflake',tplSmile:'😊 Smile',
-    mapFileTitle:'3D Map & Files',
+    mapFileTitle:'3D Map & Utilities',
     impMap:'Upload map.json',expMap:'Download map.json',delMap:'Reset Map',
+    histTitle:'⏪ Calibration History & Rollback',
+    histHint:'Before every new calibration (or reset), the controller automatically saves the previous map and keeps ⭐ the best one — roll back in 1 click.',
+    pinMap:'⭐ Pin current as best',
     plTitle:'3D Playlist Builder',plHint:'Check 3D or WLED effects to include, set duration (sec) for each, and arrange order ▲/▼ or enable Shuffle.',
     plHol:'🎄 Holiday 3D (12)',plWledTop:'✨ + WLED Hits',plAll:'✅ All 3D',plNone:'☐ Clear',plAddWled:'+ WLED',plAllSecLbl:'All (sec):',plSetSec:'Apply',
     plTrLbl:'Fade (sec):',plShuf:'🔀 Shuffle',plBoot:'⚡ Auto-start on boot',plSave:'💾 Save & Start Playlist',
@@ -3086,6 +3163,7 @@ function parseExistingPlaylist(presetsObj, fxBase = 220, effNames = null) {
       if (!qCount && ti.stripCount) $('scanCountInp').value = ti.stripCount;
       updateInfoTable();
       loadPlaylistFromEsp(inf);
+      loadMapHistory();
       if (curTab === 'draw') { renderDrawCanvas(); loadGifList(); }
       if (pendingSaveBin && !ti.pinRequired) await flushPendingSaveBin();
       if (showToast) toast(L('Подключено к ','Connected to ') + (inf.name || 'WLED'));
@@ -3094,6 +3172,101 @@ function parseExistingPlaylist(presetsObj, fxBase = 220, effNames = null) {
       if (showToast) toast(L('Нет связи с контроллером: ','Connection failed: ') + e.message, true);
     }
   }
+
+  // Calibration history & 1-click rollback
+  async function loadMapHistory() {
+    if (isRemote && !apiBase) return;
+    const box = $('histList');
+    if (!box) return;
+    try {
+      const res = await apiJson('/api/tree3d/history');
+      const slots = (res && Array.isArray(res.slots)) ? res.slots : [];
+      box.textContent = '';
+      if (!slots.length) {
+        const n = document.createElement('div');
+        n.className = 'note';
+        n.textContent = L('История пока пуста — сохранённые версии появятся автоматически при следующей калибровке или после нажатия «⭐ Закрепить».','No backup snapshots yet — previous maps appear automatically on the next calibration or after tapping "⭐ Pin".');
+        box.appendChild(n);
+        return;
+      }
+      for (const s of slots) {
+        const row = document.createElement('div');
+        row.className = 'vitem';
+        const lbl = document.createElement('span');
+        lbl.style.cssText = 'font-size:12px;line-height:1.35';
+        const tag = s.isBest
+          ? L('⭐ Лучшая', '⭐ Best')
+          : (L('Архив #', 'Backup #') + String(s.id || '').replace(/^b/, ''));
+        const wrap = s.flatMode ? L('Матрица', 'Matrix') : '360°';
+        lbl.textContent = `${tag}: ${s.mapped}/${s.count} ${L('изм.','meas.')} · ${s.medianErrorPx} px · ${s.views} ${L('рак.','v.')} · ${wrap}`;
+        const acts = document.createElement('span');
+        acts.style.cssText = 'display:flex;gap:5px;flex-shrink:0';
+        if (s.sameAsCurrent) {
+          const curTag = document.createElement('span');
+          curTag.className = 'pill';
+          curTag.style.cssText = 'font-size:11px;padding:3px 8px;border:1px solid #3c8d40;border-radius:10px;color:#9ef5a2';
+          curTag.textContent = L('Активна', 'Active');
+          acts.appendChild(curTag);
+        } else {
+          const bRes = document.createElement('button');
+          bRes.type = 'button';
+          bRes.className = 'btn sm ok';
+          bRes.textContent = L('↩ Откатить', '↩ Rollback');
+          bRes.onclick = async () => {
+            try {
+              const r = await fetch(apiBase + `/api/tree3d/history?op=restore&slot=${encodeURIComponent(s.id)}`, {method: 'POST'});
+              const j = await r.json().catch(() => ({}));
+              if (r.status === 401) {
+                $('pinbar').classList.remove('hide');
+                throw new Error(L('Введите PIN выше, чтобы откатить калибровку','Enter PIN above to roll back calibration'));
+              }
+              if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+              toast(L(`Откатили карту: ${j.mapped}/${j.count} изм., ${j.medianErrorPx} px!`, `Rolled back map: ${j.mapped}/${j.count} meas., ${j.medianErrorPx} px!`));
+              await refreshAll(false);
+            } catch (err) { toast(err.message, true); }
+          };
+          acts.appendChild(bRes);
+        }
+        const bDel = document.createElement('button');
+        bDel.type = 'button';
+        bDel.className = 'btn sm err';
+        bDel.textContent = '×';
+        bDel.title = L('Удалить из истории','Delete backup');
+        bDel.onclick = async () => {
+          if (!confirm(L('Удалить эту сохранённую копию из истории?','Delete this calibration backup?'))) return;
+          try {
+            const r = await fetch(apiBase + `/api/tree3d/history?op=delete&slot=${encodeURIComponent(s.id)}`, {method: 'POST'});
+            if (r.status === 401) {
+              $('pinbar').classList.remove('hide');
+              throw new Error(L('Введите PIN выше','Enter PIN above'));
+            }
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            loadMapHistory();
+          } catch (err) { toast(err.message, true); }
+        };
+        acts.appendChild(bDel);
+        row.append(lbl, acts);
+        box.appendChild(row);
+      }
+    } catch (_) {}
+  }
+  $('bPinMap').onclick = async () => {
+    if (!treeInfo || !treeInfo.hasMap) {
+      toast(L('Сначала откалибруйте 3D-карту','Calibrate a 3D map first'), true);
+      return;
+    }
+    try {
+      const r = await fetch(apiBase + '/api/tree3d/history?op=pin', {method: 'POST'});
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 401) {
+        $('pinbar').classList.remove('hide');
+        throw new Error(L('Введите PIN выше','Enter PIN above'));
+      }
+      if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+      toast(L('Текущая карта закреплена как ⭐ лучшая!','Current map pinned as ⭐ best!'));
+      loadMapHistory();
+    } catch (err) { toast(err.message, true); }
+  };
 
   // Upload / Download / Reset map.json
   $('fMap').onchange = async e => {
@@ -3105,7 +3278,19 @@ function parseExistingPlaylist(presetsObj, fxBase = 220, effNames = null) {
       await uploadMapToEsp(map);
     } catch (err) { toast(err.message, true); }
   };
-  async function uploadBinaryMapToEsp(bin) {
+  async function uploadBinaryMapToEsp(bin, opts = {}) {
+    const nextHdr = parseTR3DHeader(bin);
+    if (!opts.skipWarn && shouldWarnMapDowngrade(treeInfo, nextHdr)) {
+      const ok = confirm(L(
+        `⚠️ Новая калибровка хуже текущей!\n\nСейчас на ёлке: ${treeInfo.mapped}/${treeInfo.count} изм., ошибка ${treeInfo.medianErrorPx} px\nНовая карта: ${nextHdr.mapped}/${nextHdr.count} изм., ошибка ${nextHdr.medianErrorPx} px\n\nВсё равно заменить? (Старая карта сохранится в истории для отката в 1 клик)`,
+        `⚠️ New calibration is worse than the current map!\n\nCurrent on tree: ${treeInfo.mapped}/${treeInfo.count} meas., ${treeInfo.medianErrorPx} px error\nNew map: ${nextHdr.mapped}/${nextHdr.count} meas., ${nextHdr.medianErrorPx} px error\n\nReplace anyway? (Previous map will be saved in Rollback History)`
+      ));
+      if (!ok) {
+        pendingSaveBin = null;
+        toast(L('Оставили прежнюю (более точную) карту','Kept previous higher-quality map'));
+        return;
+      }
+    }
     const r = await fetch(apiBase + '/api/tree3d/map', {
       method: 'POST', headers: {'Content-Type': 'application/octet-stream'}, body: bin
     });
@@ -3181,8 +3366,8 @@ function parseExistingPlaylist(presetsObj, fxBase = 220, effNames = null) {
       if (cp) await maybeOfferColorFix(cp);
     } catch (e) { toast(e.message, true); }
   }
-  async function uploadMapToEsp(map) {
-    await uploadBinaryMapToEsp(encodeTR3D(map));
+  async function uploadMapToEsp(map, opts = {}) {
+    await uploadBinaryMapToEsp(encodeTR3D(map), opts);
   }
   // First-time setup wizard
   function updateSetupWizard(ti, st) {
@@ -3440,7 +3625,7 @@ function parseExistingPlaylist(presetsObj, fxBase = 220, effNames = null) {
           points: outMap.points.map(pt => ({ ...pt, xyz: [pt.xyz[0], pt.xyz[1], Math.round((pt.xyz[2] + zShift) * 10000) / 10000] }))
         };
       }
-      await uploadMapToEsp(outMap);
+      await uploadMapToEsp(outMap, { skipWarn: true });
       try { localStorage.setItem('tree3d.frontDone', '1'); } catch (_) {}
       frontMirror = false; $('bMirrorFront').classList.remove('act');
       $('sFrontDeg').value = 0; $('vFrontDeg').textContent = '0°';
